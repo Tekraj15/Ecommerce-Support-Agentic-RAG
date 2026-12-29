@@ -10,8 +10,8 @@ from pathlib import Path
 
 from api.utils.mock_data import ORDERS, POLICIES, PRODUCTS
 from evals.router.build_router_testset import build_cases
-from evals.router.router_eval import is_correct, load_cases, score
-from evals.router.schema import ROUTES, RouteDecision
+from evals.router.router_eval import SPLIT_DIRS, is_correct, load_cases, passes_gate, same_order_id, score
+from agent.graph.routing import ROUTES, RouteDecision
 from rag.evaluation.evaluate_rag import (contains_fact, deterministic_metrics, is_abstention, load_dataset,
                                          run_eval)
 
@@ -142,6 +142,31 @@ class TestRouterAssets(unittest.TestCase):
             self.assertTrue(c["text"].strip(), c["id"])
             self.assertNotIn("](", c["text"], c["id"])  # Rasa markup must be stripped
         self.assertTrue({r for c in cases for r in c["routes"]} == set(ROUTES), "every route needs test cases")
+
+    def test_heldout_split_is_well_formed_and_independent(self):
+        heldout = load_cases(SPLIT_DIRS["heldout"])
+        self.assertEqual(len(heldout), 160)
+        self.assertEqual(len({c["id"] for c in heldout}), 160)
+        for c in heldout:
+            self.assertTrue(set(c["routes"]) <= set(ROUTES), c["id"])
+            self.assertIn(c["routes"][0], c["accept"], c["id"])
+            if len(c["routes"]) > 1:
+                self.assertEqual(c["accept"], c["routes"], c["id"])
+        dev_texts = {c["text"].lower() for c in load_cases()}
+        self.assertFalse(dev_texts & {c["text"].lower() for c in heldout}, "held-out cases must not repeat dev cases")
+
+    def test_order_id_comparison_ignores_format(self):
+        self.assertTrue(same_order_id("ORD-1001", "order 1001"))
+        self.assertTrue(same_order_id("ord1001", "#ORD-1001"))
+        self.assertFalse(same_order_id("ORD-1002", "ORD-1001"))
+        self.assertFalse(same_order_id(None, "ORD-1001"))
+
+    def test_gate(self):
+        good = {"accuracy": 0.96, "critical_misroutes": 0, "error_rate": 0.0}
+        self.assertTrue(passes_gate(good))
+        self.assertFalse(passes_gate({**good, "accuracy": 0.94}))
+        self.assertFalse(passes_gate({**good, "critical_misroutes": 1}))
+        self.assertFalse(passes_gate({**good, "error_rate": 0.01}))
 
     def test_scoring_rules(self):
         single = {"routes": ["knowledge"], "accept": ["knowledge", "return_refund"]}

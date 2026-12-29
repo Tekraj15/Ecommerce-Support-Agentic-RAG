@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from evals.router.schema import RouteDecision
+from agent.graph.routing import RouteDecision
 
 _ORDER_ID = re.compile(r"\b(ORD-?\d+|ORDER-?[A-Z0-9]+|[A-Z]{2,}\d+[A-Z0-9]*|\d{4,})\b", re.I)
 
@@ -34,6 +34,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
 
 def keyword_route(text: str) -> RouteDecision:
     hits = {route: m.start() for route, pattern in _RULES if (m := pattern.search(text))}
+    if "order_status" not in hits and (order_hit := re.search(r"\bORD[-\s]?\d+", text, re.I)):
+        hits["order_status"] = order_hit.start()  # an order ID on its own signals an order question
     matched = list(hits)  # rule order
     if not matched:
         routes = ["clarify"]
@@ -44,4 +46,4 @@ def keyword_route(text: str) -> RouteDecision:
         routes = matched[:1]
     order = _ORDER_ID.search(text)
     return RouteDecision(routes=routes, order_id=order.group(1) if order else None, product_name=None,
-                         confidence=0.5 if matched else 0.1)
+                         confidence=0.8 if matched else 0.1)  # fixed values: rules have no real confidence

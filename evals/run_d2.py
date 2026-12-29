@@ -21,8 +21,8 @@ import yaml
 CANDIDATES_PATH = Path("evals/candidates.yaml")
 RESULTS_DIR = Path("evals/results")
 
-FAST_COLUMNS = ["accuracy", "single_route_accuracy", "multi_route_accuracy", "macro_f1", "order_id_accuracy",
-                "latency_p95_s", "input_tokens", "output_tokens", "error_rate"]
+FAST_COLUMNS = ["gate", "heldout_accuracy", "critical_misroutes", "multi_route_accuracy", "macro_f1",
+                "order_id_accuracy", "dev_accuracy", "latency_p95_s", "input_tokens", "output_tokens", "error_rate"]
 STRONG_COLUMNS = ["fact_recall", "fact_exact", "abstain_accuracy", "source_hit_rate", "tool_set_accuracy",
                   "latency_p95_s", "error_rate", "ragas_faithfulness", "ragas_answer_relevancy"]
 
@@ -59,17 +59,25 @@ def _cell(value) -> str:
 
 
 def run_fast(candidates: list[str], limit: int | None) -> list[tuple[str, dict | None, str | None]]:
-    from evals.router.router_eval import load_cases, make_router, score
+    """Router candidates: scored on the held-out split (gate) and the dev split (reference)."""
+    from evals.router.router_eval import SPLIT_DIRS, load_cases, make_router, passes_gate, score
 
-    cases = load_cases()[:limit] if limit else load_cases()
+    splits = {name: load_cases(path) for name, path in SPLIT_DIRS.items()}
+    if limit:
+        splits = {name: cases[:limit] for name, cases in splits.items()}
     rows = []
     for spec in ["keyword"] + candidates:
         reason = None if spec == "keyword" else readiness(spec, "fast")
         if reason:
             rows.append((spec, None, reason))
             continue
-        report = score(cases, make_router(spec))
-        rows.append((spec, report, None))
+        router = make_router(spec)
+        heldout, dev = score(splits["heldout"], router), score(splits["dev"], router)
+        metrics = {**heldout, "heldout_accuracy": heldout["accuracy"], "dev_accuracy": dev["accuracy"],
+                   "gate": "PASS" if passes_gate(heldout) else "FAIL",
+                   "input_tokens": heldout["input_tokens"] + dev["input_tokens"],
+                   "output_tokens": heldout["output_tokens"] + dev["output_tokens"]}
+        rows.append((spec, metrics, None))
     return rows
 
 
@@ -124,7 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     for tier in tiers:
         if tier == "fast":
             md = table(run_fast(candidates["fast"], args.limit), FAST_COLUMNS)
-            note = "keyword = offline regression check, tuned on this test set (not a floor)."
+            note = ("Gate: held-out accuracy >= 0.95 and 0 critical misroutes (transactional request sent to "
+                    "knowledge/smalltalk/out_of_scope). keyword = offline dev router, tuned on the dev split.")
         else:
             md = table(run_strong(candidates["strong"], args.limit, args.ragas), STRONG_COLUMNS)
             note = "Live RAG eval on rag/evaluation/data/ecommerce_golden_v2.jsonl."

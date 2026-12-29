@@ -1,8 +1,14 @@
 """
 Router evaluation: score router candidates on the labelled test set (router gate, decision D2).
 
-    python -m evals.router.router_eval                                   # keyword baseline only
-    python -m evals.router.router_eval --models keyword openai:gpt-5.4-mini anthropic:claude-haiku-5-5
+    python -m evals.router.router_eval                                   # keyword check only
+    python -m evals.router.router_eval --models openai:gpt-5.4-mini anthropic:claude-haiku-5-5
+    python -m evals.router.router_eval --models openai:gpt-5.4-mini --split heldout --gate
+
+Splits: "dev" (evals/router/data: Rasa NLU + Phase 0 cases; the keyword rules were tuned on it)
+and "heldout" (evals/router/heldout: written independently; the router gate is judged on it).
+Gate (--gate): held-out accuracy >= 0.95 and no transactional message routed to
+knowledge/smalltalk/out_of_scope. Exits 1 if any evaluated model fails.
 
 Scoring:
   single-route cases  correct when the predicted primary route is in the case's "accept" list
@@ -14,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import sys
 import time
@@ -22,17 +29,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from evals.router.schema import ROUTER_SYSTEM_PROMPT, ROUTES, RouteDecision
+from agent.graph.routing import ROUTES, TRANSACTIONAL_ROUTES, RouteDecision
 
-DATA_DIR = Path("evals/router/data")
+SPLIT_DIRS = {"dev": Path("evals/router/data"), "heldout": Path("evals/router/heldout")}
+DATA_DIR = SPLIT_DIRS["dev"]
 DEFAULT_RESULTS_DIR = "evals/results"
+GATE_ACCURACY = 0.95
+CRITICAL_WRONG_ROUTES = frozenset({"knowledge", "smalltalk", "out_of_scope"})
 
 RouterFn = Callable[[str], tuple[RouteDecision, dict[str, int]]]
 
 
 def load_cases(data_dir: Path = DATA_DIR) -> list[dict[str, Any]]:
     cases = []
-    for path in sorted(data_dir.glob("*.jsonl")):
+    for path in sorted(Path(data_dir).glob("*.jsonl")):
         with path.open(encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 if line.strip():
@@ -43,34 +53,22 @@ def load_cases(data_dir: Path = DATA_DIR) -> list[dict[str, Any]]:
     return cases
 
 
-def keyword_router() -> RouterFn:
-    from evals.router.keyword_router import keyword_route
-
-    return lambda text: (keyword_route(text), {})
-
-
-def llm_router(spec: str) -> RouterFn:
-    """A router backed by a chat model with structured output (raises ModelConfigError if not runnable)."""
-    from rag.models import build_chat_model, structured_output_method
-
-    model = build_chat_model(spec)
-    method = structured_output_method(spec)
-    kwargs = {"include_raw": True} | ({"method": method} if method else {})
-    structured = model.with_structured_output(RouteDecision, **kwargs)
-
-    def route(text: str) -> tuple[RouteDecision, dict[str, int]]:
-        out = structured.invoke([("system", ROUTER_SYSTEM_PROMPT), ("human", text)])
-        if out.get("parsing_error") or out.get("parsed") is None:
-            raise ValueError(f"unparseable router output: {out.get('parsing_error')}")
-        usage = getattr(out["raw"], "usage_metadata", None) or {}
-        return out["parsed"], {"input_tokens": usage.get("input_tokens", 0),
-                               "output_tokens": usage.get("output_tokens", 0)}
-
-    return route
-
-
 def make_router(spec: str) -> RouterFn:
-    return keyword_router() if spec == "keyword" else llm_router(spec)
+    """Wrap the agent's own router class (raises ModelConfigError if the model cannot be built)."""
+    from langchain_core.messages import HumanMessage
+
+    from agent.graph.routing import build_router
+
+    router = build_router(spec)
+    return lambda text: router.route([HumanMessage(text)])
+
+
+def same_order_id(predicted: str | None, expected: str) -> bool:
+    """Compare order IDs by their core number: "order 1001", "ord1001" and "ORD-1001" are equal."""
+    def core(value: str) -> str:
+        digits = re.findall(r"\d{3,}", value)
+        return digits[0] if digits else re.sub(r"[^A-Z0-9]", "", value.upper())
+    return bool(predicted) and core(predicted) == core(expected)
 
 
 def is_correct(case: dict[str, Any], predicted: list[str]) -> bool:
@@ -127,6 +125,8 @@ def score(cases: list[dict[str, Any]], router: RouterFn, quiet: bool = True) -> 
     f1s = [v["f1"] for v in per_route.values() if v["f1"] is not None and v["support"]]
     id_rows = [r for r in rows if r["expected_order_id"]]
     ordered = sorted(latencies)
+    critical = [r for r in single if r["expected"][0] in TRANSACTIONAL_ROUTES and not r["correct"]
+                and r["predicted"] and r["predicted"][0] in CRITICAL_WRONG_ROUTES]
 
     return {
         "n": len(rows),
@@ -134,17 +134,23 @@ def score(cases: list[dict[str, Any]], router: RouterFn, quiet: bool = True) -> 
         "single_route_accuracy": _r(sum(r["correct"] for r in single) / len(single)) if single else None,
         "multi_route_accuracy": _r(sum(r["correct"] for r in multi) / len(multi)) if multi else None,
         "macro_f1": _r(statistics.fmean(f1s)) if f1s else None,
-        "order_id_accuracy": _r(sum((r["order_id"] or "").upper() == r["expected_order_id"].upper()
+        "order_id_accuracy": _r(sum(same_order_id(r["order_id"], r["expected_order_id"])
                                     for r in id_rows) / len(id_rows)) if id_rows else None,
         "error_rate": _r(sum(1 for r in rows if r["error"]) / len(rows)) if rows else None,
         "latency_p50_s": _r(ordered[len(ordered) // 2], 3) if ordered else None,
         "latency_p95_s": _r(ordered[min(len(ordered) - 1, int(0.95 * (len(ordered) - 1) + 0.5))], 3) if ordered else None,
         "input_tokens": tokens.get("input_tokens", 0),
         "output_tokens": tokens.get("output_tokens", 0),
+        "critical_misroutes": len(critical),
         "per_route": per_route,
         "confusion": {gold: dict(preds) for gold, preds in confusion.items()},
         "misroutes": [r for r in rows if not r["correct"]],
     }
+
+
+def passes_gate(report: dict[str, Any]) -> bool:
+    return (report["accuracy"] or 0) >= GATE_ACCURACY and report["critical_misroutes"] == 0 \
+        and not report["error_rate"]
 
 
 def _r(value: float | None, digits: int = 4) -> float | None:
@@ -158,19 +164,23 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", nargs="+", default=["keyword"], help='"keyword" or provider:model specs')
+    parser.add_argument("--split", choices=["dev", "heldout"], default="dev")
+    parser.add_argument("--gate", action="store_true", help="exit 1 unless every model passes the router gate")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--results-dir", default=DEFAULT_RESULTS_DIR)
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
 
     load_dotenv()
-    cases = load_cases()[: args.limit] if args.limit else load_cases()
+    cases = load_cases(SPLIT_DIRS[args.split])
+    cases = cases[: args.limit] if args.limit else cases
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_dir = Path(args.results_dir) / f"router_{stamp}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Router eval on {len(cases)} cases\n")
-    print(f"{'model':38} {'acc':>6} {'single':>7} {'multi':>6} {'macroF1':>8} {'orderID':>8} {'p95 s':>6} {'err':>5}")
+    print(f"Router eval on {len(cases)} {args.split} cases\n")
+    print(f"{'model':38} {'acc':>6} {'single':>7} {'multi':>6} {'macroF1':>8} {'orderID':>8} {'crit':>5} "
+          f"{'p95 s':>6} {'err':>5}")
     exit_code = 0
     for spec in args.models:
         try:
@@ -183,8 +193,10 @@ def main(argv: list[str] | None = None) -> int:
         fmt = lambda v: f"{v:.3f}" if isinstance(v, float) else "n/a"
         print(f"{spec:38} {fmt(report['accuracy']):>6} {fmt(report['single_route_accuracy']):>7} "
               f"{fmt(report['multi_route_accuracy']):>6} {fmt(report['macro_f1']):>8} "
-              f"{fmt(report['order_id_accuracy']):>8} {fmt(report['latency_p95_s']):>6} {fmt(report['error_rate']):>5}")
-        if report["error_rate"]:
+              f"{fmt(report['order_id_accuracy']):>8} {report['critical_misroutes']:>5} "
+              f"{fmt(report['latency_p95_s']):>6} {fmt(report['error_rate']):>5}"
+              + (f"  gate: {'PASS' if passes_gate(report) else 'FAIL'}" if args.gate else ""))
+        if report["error_rate"] or (args.gate and spec != "keyword" and not passes_gate(report)):
             exit_code = 1
     print(f"\nDetailed reports: {out_dir}")
     return exit_code

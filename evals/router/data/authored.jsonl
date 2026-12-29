@@ -52,7 +52,6 @@
 {"id": "auth-052", "text": "ok cool", "routes": ["smalltalk"], "accept": ["smalltalk", "clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
 {"id": "auth-053", "text": "how are you today?", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
 {"id": "auth-054", "text": "it's not working", "routes": ["clarify"], "accept": ["clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
-{"id": "auth-055", "text": "help", "routes": ["clarify"], "accept": ["clarify", "handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
 {"id": "auth-056", "text": "I have a problem", "routes": ["clarify"], "accept": ["clarify", "handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
 {"id": "auth-057", "text": "what about the other one?", "routes": ["clarify"], "accept": ["clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
 {"id": "auth-058", "text": "yes", "routes": ["clarify"], "accept": ["clarify", "smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
