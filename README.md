@@ -92,7 +92,11 @@ asked for a detail (an order number, say), the next message on the same thread a
 
 - **Identity:** `AGENT_AUTH_MODE=dev` identifies the customer by the `X-Customer-Email` header. It is
   for development only, and JWT replaces it in Phase 3. Customers see only their own orders and threads.
-- **Offline:** `ROUTER_MODEL=keyword` runs without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
+- **What it does:** order status, stock with restock email offers, guided returns (eligibility check,
+  explicit confirmation, idempotent creation, confirmation email), policy questions through the
+  corrective-RAG pipeline (`agent/crag/`), and handoff to a person with a ticket. Nothing that changes
+  data happens without the customer's explicit yes.
+- **Offline:** `ROUTER_MODEL=keyword` and `AGENT_KNOWLEDGE_BACKEND=offline` run without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
   conversations across restarts; without it they live in memory.
 - **UI:** `cd frontend && CHAT_BACKEND=agent streamlit run streamlit_app.py` (UI deps in `frontend/requirements.txt`).
 - **Docker:** `docker compose up --build` starts Postgres, Redis, the business API, the agent and
@@ -105,7 +109,9 @@ asked for a detail (an order number, say), the next message on the same thread a
 - Models are configuration (`GENERATOR_MODEL=provider:model`, see `rag/models.py` and `.env.example`).
 - The knowledge base lives in `data/kb/`. Its facts mirror `api/utils/mock_data.py`, and a test
   fails if the two drift apart.
-- Baseline status and findings: [Phase 0](evals/baselines/phase0.md), [Phase 1](evals/baselines/phase1.md). The router gate is judged on the held-out split: `python -m evals.router.router_eval --models <spec> --split heldout --gate`.
+- Simulated customers (returns gate, pass^k, unsafe actions): `python -m evals.sims.run` (offline) or with `--router <spec> --user-model <spec> --k 4 --gate`.
+- RAG harness pipelines: `--pipeline legacy|corrective|agent` (agent = the whole bot end to end).
+- Baseline status and findings: [Phase 0](evals/baselines/phase0.md), [Phase 1](evals/baselines/phase1.md), [Phase 2](evals/baselines/phase2.md). The router gate is judged on the held-out split: `python -m evals.router.router_eval --models <spec> --split heldout --gate`.
 
 ## Roadmap/Milestones
 

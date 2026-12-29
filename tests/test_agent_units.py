@@ -103,7 +103,9 @@ class TestKnowledgeTools(unittest.TestCase):
 class TestTemplates(unittest.TestCase):
     def test_every_template_renders(self):
         values = {"order_id": "ORD-1", "eta": "2025-01-01", "status": "x", "product": "P", "stock": 2, "units": "units",
-                  "restock_date": "2025-01-02", "form_url": "https://f", "days": 30, "condition": ""}
+                  "restock_date": "2025-01-02", "form_url": "https://f", "days": 30, "condition": "", "email": "a@b.c",
+                  "return_id": "RET-1", "return_by": "2025-02-01", "refund_time": "5 days", "orders": "- ORD-1",
+                  "ticket_id": "TCK-1"}
         for key in TEMPLATES:
             self.assertTrue(render(key, **values), key)
 

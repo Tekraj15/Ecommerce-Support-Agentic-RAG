@@ -70,11 +70,11 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # No-op if logging is already configured (e.g. by tests or an embedding server).
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
         app.state.settings = settings or AgentSettings()
         close = None
         if service is None:
+            # Production path only (tests pass a service). No-op if logging is already configured.
+            logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
             app.state.chat, close = build_service(app.state.settings)
         else:
             app.state.chat = service

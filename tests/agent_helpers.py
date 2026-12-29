@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import httpx
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.store.memory import InMemoryStore
 
 from agent.business_api import BusinessAPI
 from agent.graph.builder import build_graph
@@ -43,7 +44,7 @@ class FakeKnowledge:
     def __init__(self, answer: str = "Shipping is free on orders over $50.", unavailable: bool = False):
         self.answer_text, self.unavailable, self.questions = answer, unavailable, []
 
-    def answer(self, question: str):
+    def answer(self, question: str, history=None):
         self.questions.append(question)
         if self.unavailable:
             raise KnowledgeUnavailable("missing environment variables: PINECONE_API_KEY")
@@ -54,10 +55,11 @@ def business_api(transport: httpx.BaseTransport | None = None) -> BusinessAPI:
     return BusinessAPI("http://business/api", transport=transport or httpx.WSGITransport(app=create_flask_app()))
 
 
-def make_service(router, knowledge=None, business=None, saver=None, **settings) -> ChatService:
+def make_service(router, knowledge=None, business=None, saver=None, store=None, **settings) -> ChatService:
     deps = AgentDeps(router=router, business=business or business_api(), knowledge=knowledge or FakeKnowledge(),
-                     settings=AgentSettings(auth_mode="dev", **settings))
-    return ChatService(build_graph(deps, saver if saver is not None else InMemorySaver()))
+                     settings=AgentSettings(auth_mode="dev", _env_file=None, **settings))
+    return ChatService(build_graph(deps, saver if saver is not None else InMemorySaver(),
+                                   store if store is not None else InMemoryStore()))
 
 
 def turn(service: ChatService, thread_id: str, text: str, customer: str | None = ALICE) -> dict:

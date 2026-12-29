@@ -40,9 +40,33 @@ TEMPLATES: dict[str, str] = {
     "stock_out": "We're out of stock on the {product} right now. We expect more on {restock_date}.",
     "stock_out_no_date": "We're out of stock on the {product} right now, and there's no restock date yet.",
     "stock_unknown_product": "I couldn't find \"{product}\" in our catalogue. Could you check the product name?",
-    # returns (interim until the Phase 2 returns flow)
-    "return_instructions": "To start a return, fill in the return form at {form_url} with your order number. "
-                           "Most items can be returned within {days} days{condition}.",
+    "offer_restock": "Would you like me to email you when it's back in stock?",
+    "restock_subscribed": "Done! We'll email you at {email} when the {product} is back in stock.",
+    "restock_declined": "No problem.",
+    # returns
+    "sign_in_required_returns": "Please sign in so I can find your orders and set up a return.",
+    "no_orders": "I can't find any orders on your account.",
+    "ask_return_order": "Which order would you like to return?\n{orders}",
+    "ask_return_order_again": "Sorry, which order should I return? Reply with the order number.\n{orders}",
+    "return_not_delivered": "Order {order_id} hasn't been delivered yet, so it can't be returned. Once it "
+                            "arrives you'll have {days} days to return it.",
+    "return_window_expired": "The return window for order {order_id} ({product}) closed on {return_by}, so I "
+                             "can't set up a return. If you'd like to discuss it, just ask for a member of our team.",
+    "return_already_exists": "There's already a return ({return_id}) for order {order_id}.",
+    "return_not_possible": "I couldn't set up a return for order {order_id}. A member of our team can help if "
+                           "you ask for one.",
+    "confirm_return": "Here's the return I'll set up:\n- Order {order_id} ({product})\n- Send it back {condition}"
+                      "by {return_by}\nI'll email you the instructions. Shall I go ahead?",
+    "return_created": "Done! Return {return_id} is set up for order {order_id}. We've emailed the instructions "
+                      "to {email}. Your refund will be processed within {refund_time} of us receiving the item.",
+    "return_cancelled": "OK, I haven't set up the return. Is there anything else I can help with?",
+    "return_not_created": "I haven't set up the return.",
+    # knowledge gaps and handoff
+    "kb_gap": "I don't have that information.",
+    "kb_gap_offer_handoff": "I don't have that information. Would you like me to connect you with our support team?",
+    "handoff_ticket": "I've passed this conversation to our support team (ticket {ticket_id}). Someone will "
+                      "pick it up shortly.",
+    "handoff_declined": "No problem. Is there anything else I can help with?",
     # failures
     "knowledge_unavailable": "I can't look up store policies right now. Please try again shortly, or ask me "
                              "to connect you with our team.",

@@ -40,6 +40,7 @@ class ModelConfigError(RuntimeError):
 class ModelSettings:
     generator: str
     hyde: str
+    grader: str
     embeddings: str
     temperature: float | None
     max_tokens: int | None
@@ -51,6 +52,7 @@ def get_settings() -> ModelSettings:
     return ModelSettings(
         generator=os.getenv("GENERATOR_MODEL", "deepseek-compat:deepseek-flash"),
         hyde=os.getenv("HYDE_MODEL", "openai:gpt-5.4-mini"),
+        grader=os.getenv("GRADER_MODEL", "openai:gpt-5.4-mini"),   # corrective-RAG judges (fast tier)
         embeddings=os.getenv("EMBEDDING_MODEL", "text-embedding-3-large"),
         # Unset by default: several current reasoning models reject a custom temperature.
         temperature=float(temperature) if temperature else None,

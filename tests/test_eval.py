@@ -89,6 +89,8 @@ class TestEvalMetrics(unittest.TestCase):
 
     def test_abstention(self):
         self.assertTrue(is_abstention("I don't have enough information to answer that."))
+        self.assertTrue(is_abstention("I don't have that information. Would you like me to connect you?"))
+        self.assertFalse(is_abstention("Sorry, I didn't quite get that. Is this about an order?"))  # clarifying
         self.assertFalse(is_abstention("Returns are accepted within 30 days."))
 
     def test_deterministic_metrics(self):

@@ -1,14 +1,15 @@
 """
-Knowledge answers for the "knowledge" route.
+Knowledge answers for the "knowledge" route. The graph depends only on KnowledgeSource.
 
-Phase 1 uses the existing agentic RAG controller (fixed in Phase 0). Phase 2 replaces it
-with the corrective-RAG subgraph; the graph only depends on the KnowledgeSource protocol.
+    CorrectiveKnowledge  default: the corrective-RAG pipeline (agent/crag), built on first use
+    RAGKnowledge         legacy: the Phase 0 AgenticRAGController, kept for comparison until Phase 4
+    offline              agent/crag offline wiring (AGENT_KNOWLEDGE_BACKEND=offline), development only
 """
 from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Protocol
+from typing import Any, Protocol, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +19,9 @@ class KnowledgeUnavailable(RuntimeError):
 
 
 class KnowledgeSource(Protocol):
-    def answer(self, question: str) -> dict[str, Any]:
-        """Return {"answer": str, "sources": [{"source": str, "score": float}, ...]}."""
+    def answer(self, question: str, history: Sequence[str] | None = None) -> dict[str, Any]:
+        """Return {"answer": str, "sources": [{"source", "score"}], and optionally "abstained": bool
+        (no grounded answer) and "kb_gap": bool (nothing relevant in the knowledge base)}."""
         ...
 
 
@@ -48,8 +50,37 @@ class RAGKnowledge:
                     raise KnowledgeUnavailable(str(exc)) from exc
         return self._controller
 
-    def answer(self, question: str) -> dict[str, Any]:
+    def answer(self, question: str, history: Sequence[str] | None = None) -> dict[str, Any]:
         result = self._get_controller().query(question)
         if result.get("error"):
             logger.warning("RAG answered with a fallback: %s", result["error"])
         return {"answer": result.get("answer", ""), "sources": result.get("sources", [])}
+
+
+class CorrectiveKnowledge:
+    """The corrective-RAG pipeline, built on first use (so the service starts without RAG keys)."""
+
+    def __init__(self, business, kb_dir: str = "data/kb", offline: bool = False) -> None:
+        self.business, self.kb_dir, self.offline = business, kb_dir, offline
+        self._pipeline = None
+        self._lock = threading.Lock()
+
+    def _get_pipeline(self):
+        with self._lock:
+            if self._pipeline is None:
+                from agent.crag import pipeline as crag
+
+                if self.offline:
+                    logger.warning("AGENT_KNOWLEDGE_BACKEND=offline: lexical judges and an extractive fake "
+                                   "model answer knowledge questions (development only)")
+                    self._pipeline = crag.build_offline_corrective_rag(self.business, self.kb_dir)
+                else:
+                    missing = crag.missing_crag_config()
+                    if missing:
+                        raise KnowledgeUnavailable("missing environment variables: " + ", ".join(missing))
+                    self._pipeline = crag.build_corrective_rag(self.business, self.kb_dir)
+        return self._pipeline
+
+    def answer(self, question: str, history: Sequence[str] | None = None) -> dict[str, Any]:
+        return self._get_pipeline().answer(question, history)
+

@@ -42,6 +42,7 @@ st.markdown("""
 st.session_state.setdefault("chat_history", [])
 st.session_state.setdefault("thread_id", None)
 st.session_state.setdefault("customer", None)
+st.session_state.setdefault("pending_options", [])  # choices offered by the agent's last question
 
 st.title("🛒 Smart E-Commerce Support Agent")
 st.markdown("---")
@@ -62,10 +63,12 @@ with st.sidebar:
         st.session_state.customer = customer
         st.session_state.thread_id = None
         st.session_state.chat_history = []
+        st.session_state.pending_options = []
     st.caption(f"Chat backend: **{CHAT_BACKEND}**")
     if st.button("New conversation"):
         st.session_state.thread_id = None
         st.session_state.chat_history = []
+        st.session_state.pending_options = []
 
     st.markdown("---")
     st.markdown("**Need Help?**")
@@ -91,15 +94,30 @@ def handle_api_call(endpoint, method="GET", params=None, headers=None):
         return None
 
 
+def _agent_reply(result) -> str:
+    if not result:
+        st.session_state.pending_options = []
+        return "Sorry, I'm having trouble connecting to the service."
+    st.session_state.thread_id = result.get("thread_id")
+    st.session_state.pending_options = (result.get("interrupt") or {}).get("options", [])
+    return result.get("reply") or result.get("error") or "Sorry, I didn't get a reply."
+
+
 def ask_agent(message: str) -> str:
     body = {"message": message}
     if st.session_state.thread_id:
         body["thread_id"] = st.session_state.thread_id
-    result = handle_api_call(f"{AGENT_API_URL}/v1/chat", method="POST", params=body, headers=identity_headers())
-    if not result:
-        return "Sorry, I'm having trouble connecting to the service."
-    st.session_state.thread_id = result.get("thread_id")
-    return result.get("reply") or result.get("error") or "Sorry, I didn't get a reply."
+    return _agent_reply(handle_api_call(f"{AGENT_API_URL}/v1/chat", method="POST", params=body,
+                                        headers=identity_headers()))
+
+
+def choose_option(option: dict) -> str:
+    """Answer the agent's pending question with a button's structured value."""
+    value = option["value"]
+    if isinstance(value, dict):
+        value = {**value, "label": option["label"]}  # the label is what the history shows
+    return _agent_reply(handle_api_call(f"{AGENT_API_URL}/v1/threads/{st.session_state.thread_id}/resume",
+                                        method="POST", params={"value": value}, headers=identity_headers()))
 
 
 def ask_rasa(message: str) -> str:
@@ -118,14 +136,21 @@ if action == "AI Assistant Chat":
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
+    options = st.session_state.pending_options if CHAT_BACKEND == "agent" else []
+    if options:
+        cols = st.columns(len(options))
+        chosen = next((opt for i, opt in enumerate(options)
+                       if cols[i].button(opt["label"], key=f"option-{len(st.session_state.chat_history)}-{i}")), None)
+        if chosen:
+            st.session_state.chat_history.append({"role": "user", "content": chosen["label"]})
+            st.session_state.chat_history.append({"role": "assistant", "content": choose_option(chosen)})
+            st.rerun()
+
     if prompt := st.chat_input("How can I help you today?"):
         st.session_state.chat_history.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
         reply = ask_agent(prompt) if CHAT_BACKEND == "agent" else ask_rasa(prompt)
         st.session_state.chat_history.append({"role": "assistant", "content": reply})
-        with st.chat_message("assistant"):
-            st.markdown(reply)
+        st.rerun()  # redraw so the reply and any offered choices (buttons) render from state
 
 elif action == "Order Tracking":
     st.subheader("📦 Real-Time Order Tracking")

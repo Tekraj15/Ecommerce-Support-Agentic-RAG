@@ -28,6 +28,10 @@ class AgentSettings(BaseSettings):
     router_min_confidence: float = 0.6
     router_history_messages: int = 6
 
+    # corrective (default) | legacy (Phase 0 controller) | offline (keyless development)
+    knowledge_backend: Literal["corrective", "legacy", "offline"] = "corrective"
+    kb_dir: str = "data/kb"
+
     max_message_chars: int = 2000
     max_slot_attempts: int = 2   # times the bot asks for the same missing detail before giving up
     max_failed_turns: int = 2    # unclear turns in a row before offering a human

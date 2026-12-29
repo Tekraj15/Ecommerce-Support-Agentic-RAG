@@ -3,7 +3,7 @@
 #   docker compose up --build          agent stack: postgres, redis, flask-api, agent-api, streamlit
 #   docker compose --profile rasa up   also the legacy Rasa services (removed in Phase 4)
 #
-# Without API keys, set ROUTER_MODEL=keyword in .env to run the agent offline (development only).
+# Without API keys, set ROUTER_MODEL=keyword and AGENT_KNOWLEDGE_BACKEND=offline in .env (development only).
 
 services:
   # ==============================
@@ -44,6 +44,7 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - PINECONE_API_KEY=${PINECONE_API_KEY:-}
       - GENERATOR_MODEL=${GENERATOR_MODEL:-deepseek-compat:deepseek-flash}
+      - MOCK_TODAY=${MOCK_TODAY:-2025-11-10}
     depends_on:
       - redis
     healthcheck:
@@ -67,7 +68,9 @@ services:
       - AGENT_BUSINESS_API_URL=http://flask-api:5000/api
       - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}   # dev = X-Customer-Email header; JWT arrives in Phase 3
       - ROUTER_MODEL=${ROUTER_MODEL:-openai:gpt-5.4-mini}
+      - AGENT_KNOWLEDGE_BACKEND=${AGENT_KNOWLEDGE_BACKEND:-corrective}
       - GENERATOR_MODEL=${GENERATOR_MODEL:-deepseek-compat:deepseek-flash}
+      - GRADER_MODEL=${GRADER_MODEL:-openai:gpt-5.4-mini}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}

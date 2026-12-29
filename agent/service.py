@@ -126,8 +126,8 @@ def build_service(settings: AgentSettings):
     from agent.graph.builder import build_graph
     from agent.graph.nodes import AgentDeps
     from agent.graph.routing import build_router
-    from agent.knowledge import RAGKnowledge
-    from agent.memory import open_checkpointer
+    from agent.knowledge import CorrectiveKnowledge, RAGKnowledge
+    from agent.memory import open_persistence
     from rag.models import ModelConfigError
 
     try:
@@ -137,15 +137,17 @@ def build_service(settings: AgentSettings):
                                  f"offline (development only).") from exc
 
     business = BusinessAPI(settings.business_api_url, timeout=settings.business_api_timeout_s)
-    checkpointer = open_checkpointer(settings.database_url)
-    deps = AgentDeps(router=router, business=business, knowledge=RAGKnowledge(), settings=settings)
-    service = ChatService(build_graph(deps, checkpointer.saver), checkpointer.kind)
+    knowledge = RAGKnowledge() if settings.knowledge_backend == "legacy" else \
+        CorrectiveKnowledge(business, settings.kb_dir, offline=settings.knowledge_backend == "offline")
+    persistence = open_persistence(settings.database_url)
+    deps = AgentDeps(router=router, business=business, knowledge=knowledge, settings=settings)
+    service = ChatService(build_graph(deps, persistence.saver, persistence.store), persistence.kind)
     if settings.auth_mode == "dev":
         logger.warning("AGENT_AUTH_MODE=dev: customers are identified by the X-Customer-Email header. "
                        "Development only; never expose this service publicly.")
 
     def close() -> None:
         business.close()
-        checkpointer.close()
+        persistence.close()
 
     return service, close

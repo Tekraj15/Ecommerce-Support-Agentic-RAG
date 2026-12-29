@@ -110,3 +110,79 @@ def payment_policy():
 @api_blueprint.route('/warranty/<product_id>', methods=['GET'])
 def warranty(product_id):
     return jsonify(get_warranty_info(product_id))
+
+# === Customer-scoped endpoints (mock platform write side) ===
+# The customer comes from X-Customer-Email (development identity; JWT in Phase 3).
+from api.app.services.customer_service import list_orders  # noqa: E402
+from api.app.services.restock_service import subscribe  # noqa: E402
+from api.app.services.return_refund_service import check_return_eligibility, create_return  # noqa: E402
+from api.app.services.support_service import create_ticket  # noqa: E402
+
+
+def _customer():
+    email = (request.headers.get("X-Customer-Email") or "").strip().lower()
+    return email or None
+
+
+def _require_customer():
+    email = _customer()
+    if email is None:
+        return None, (jsonify({"error": "X-Customer-Email header required"}), 401)
+    return email, None
+
+
+def _json_body(*required):
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or any(not isinstance(body.get(k), str) or not body[k].strip() for k in required):
+        return None, (jsonify({"error": f"JSON body with {', '.join(required)} required"}), 400)
+    return body, None
+
+
+@api_blueprint.route('/customers/me/orders', methods=['GET'])
+def my_orders():
+    email, error = _require_customer()
+    if error:
+        return error
+    return jsonify({"orders": list_orders(email)})
+
+
+@api_blueprint.route('/returns/eligibility/<order_id>', methods=['GET'])
+def return_eligibility(order_id):
+    email, error = _require_customer()
+    if error:
+        return error
+    return jsonify(check_return_eligibility(order_id, email))
+
+
+@api_blueprint.route('/returns', methods=['POST'])
+def returns_create():
+    email, error = _require_customer()
+    if error:
+        return error
+    body, error = _json_body("order_id", "idempotency_key")
+    if error:
+        return error
+    status, result = create_return(body["order_id"], email, body["idempotency_key"], body.get("reason"))
+    return jsonify(result), status
+
+
+@api_blueprint.route('/restock-subscriptions', methods=['POST'])
+def restock_subscribe():
+    email, error = _require_customer()
+    if error:
+        return error
+    body, error = _json_body("product_name", "idempotency_key")
+    if error:
+        return error
+    status, result = subscribe(email, body["product_name"], body["idempotency_key"])
+    return jsonify(result), status
+
+
+@api_blueprint.route('/support-tickets', methods=['POST'])
+def support_ticket():
+    body, error = _json_body("summary", "reason", "idempotency_key")
+    if error:
+        return error
+    transcript = body.get("transcript") if isinstance(body.get("transcript"), list) else []
+    status, result = create_ticket(body["summary"], transcript, body["reason"], body["idempotency_key"], _customer())
+    return jsonify(result), status

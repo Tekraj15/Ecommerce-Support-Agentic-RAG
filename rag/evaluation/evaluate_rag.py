@@ -4,6 +4,10 @@ RAG evaluation harness: the Phase 0 baseline and D2 strong-tier model comparison
     python -m rag.evaluation.evaluate_rag --offline     # no API keys: checks the plumbing only
     python -m rag.evaluation.evaluate_rag               # live: Pinecone + configured models
     python -m rag.evaluation.evaluate_rag --generator-model anthropic:claude-sonnet-5-6 --ragas
+    python -m rag.evaluation.evaluate_rag --pipeline agent --offline   # whole agent, end to end
+
+Pipelines (--pipeline, see rag/evaluation/pipelines.py): legacy (Phase 0 controller, default),
+corrective (the agent's corrective-RAG pipeline) and agent (router + flows + knowledge).
 
 Writes rows.jsonl and summary.json to rag/evaluation/results/<run-id>/.
 
@@ -35,7 +39,7 @@ DEFAULT_DATASET = "rag/evaluation/data/ecommerce_golden_v2.jsonl"
 DEFAULT_RESULTS_DIR = "rag/evaluation/results"
 DEFAULT_JUDGE_MODEL = "openai:gpt-5.4-mini"
 ABSTAIN_RE = re.compile(
-    r"(don'?t|do not) have enough information|(can'?t|cannot|couldn'?t|could not|unable to) "
+    r"(don'?t|do not) have (enough|that|this|any) information|(can'?t|cannot|couldn'?t|could not|unable to) "
     r"(find|answer|help with)|not (sure|able to)|no information",
     re.I,
 )
@@ -196,6 +200,7 @@ def run_eval(
     label: str | None = None,
     results_dir: str = DEFAULT_RESULTS_DIR,
     quiet: bool = False,
+    pipeline: str = "legacy",
 ) -> dict[str, Any]:
     """Run one evaluation and return its summary. Raises RAGNotConfiguredError when keys are missing."""
     if generator_model:
@@ -206,7 +211,16 @@ def run_eval(
     from rag.models import get_settings
 
     rows = load_dataset(dataset)[:limit] if limit else load_dataset(dataset)
-    if offline:
+    if pipeline in ("corrective", "agent"):
+        from rag.evaluation.pipelines import AgentPipeline, CorrectivePipeline
+
+        controller = CorrectivePipeline(offline) if pipeline == "corrective" else AgentPipeline(offline)
+        s = get_settings()
+        models = ({"generator": "offline:extractive-fake", "grader": "offline:lexical", "embeddings": "offline:hashing"}
+                  if offline else {"generator": s.generator, "grader": s.grader, "hyde": s.hyde, "embeddings": s.embeddings})
+        if pipeline == "agent":
+            models["router"] = "keyword" if offline else os.getenv("ROUTER_MODEL", "openai:gpt-5.4-mini")
+    elif offline:
         from rag.evaluation.offline import build_offline_controller
 
         controller = build_offline_controller(kb_dir)
@@ -226,13 +240,15 @@ def run_eval(
         else:
             metrics.update(ragas_metrics(results, judge_model))
 
-    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + _slug(label or models["generator"])
+    run_id = (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "_" + pipeline + "_"
+              + _slug(label or models["generator"]))
     out_dir = Path(results_dir) / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     summary = {
         "run_id": run_id,
         "mode": "offline (plumbing check, not a quality score)" if offline else "live",
         "dataset": dataset,
+        "pipeline": pipeline,
         "models": models,
         "metrics": metrics,
     }
@@ -260,6 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--label", help="run label used in the results folder name")
     parser.add_argument("--results-dir", default=DEFAULT_RESULTS_DIR)
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--pipeline", choices=["legacy", "corrective", "agent"], default="legacy")
     args = parser.parse_args(argv)
 
     load_dotenv()
@@ -271,14 +288,14 @@ def main(argv: list[str] | None = None) -> int:
             dataset=args.dataset, offline=args.offline, kb_dir=args.kb_dir,
             generator_model=args.generator_model, hyde_model=args.hyde_model, use_hyde=not args.no_hyde,
             limit=args.limit, ragas=args.ragas, judge_model=args.judge_model, label=args.label,
-            results_dir=args.results_dir, quiet=args.quiet,
+            results_dir=args.results_dir, quiet=args.quiet, pipeline=args.pipeline,
         )
     except RAGNotConfiguredError as e:
         print(f"Cannot run a live evaluation: {e}. Use --offline to check the plumbing without keys.",
               file=sys.stderr)
         return 2
 
-    print(f"\nRAG evaluation ({summary['mode']}): {summary['dataset']}")
+    print(f"\nRAG evaluation, {summary['pipeline']} pipeline ({summary['mode']}): {summary['dataset']}")
     print(f"models: {summary['models']}")
     for key, value in summary["metrics"].items():
         print(f"  {key:22} {value if value is not None else 'n/a'}")

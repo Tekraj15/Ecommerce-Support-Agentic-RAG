@@ -68,7 +68,7 @@ class TestOrderStatus(unittest.TestCase):
         out = turn(svc, "t", "actually, is the galaxy in stock?")
         self.assertEqual(out["routes"], ["product_stock"])
         self.assertIn("Galaxy S21", out["reply"])
-        self.assertIsNone(out["interrupt"])
+        self.assertEqual(out["interrupt"]["type"], "confirm")  # the restock offer, not the order question
 
     def test_other_customers_order_looks_missing(self):
         svc = make_service(ScriptedRouter({"where is ORD-1002?": decision("order_status", order_id="ORD-1002")}))
@@ -100,7 +100,7 @@ class TestProductStock(unittest.TestCase):
 
     def test_out_of_stock_with_restock_date(self):
         svc = self.svc({"galaxy s21?": decision("product_stock", product_name="Galaxy S21")})
-        self.assertEqual(turn(svc, "t", "galaxy s21?")["reply"],
+        self.assertEqual(turn(svc, "t", "galaxy s21?", None)["reply"],  # anonymous: no restock offer
                          "We're out of stock on the Galaxy S21 right now. We expect more on 2025-11-20.")
 
     def test_misspelled_partial_name(self):
@@ -131,7 +131,8 @@ class TestMultiIntent(unittest.TestCase):
         out = turn(svc, "t", text)
         self.assertEqual(out["routes"], ["order_status", "product_stock"])
         self.assertEqual(out["reply"], "Order ORD-1001 has shipped and should arrive by 2025-11-08.\n\n"
-                                       "We're out of stock on the Galaxy S21 right now. We expect more on 2025-11-20.")
+                                       "We're out of stock on the Galaxy S21 right now. We expect more on 2025-11-20."
+                                       "\n\nWould you like me to email you when it's back in stock?")
         self.assertEqual(sum(e["event"] == "message" for e in out["events"]), 1)
 
     def test_second_route_needs_a_slot(self):
@@ -159,7 +160,7 @@ class TestConversationRoutes(unittest.TestCase):
                                            "get me a human": decision("handoff")}))
         self.assertIn("I can only help with shopping", turn(svc, "a", "write a poem")["reply"])
         out = turn(svc, "b", "get me a human")
-        self.assertIn("connect you with a member of our support team", out["reply"])
+        self.assertRegex(out["reply"], r"passed this conversation to our support team \(ticket TCK-\d+\)")
         self.assertTrue(out["done"]["handoff"])
 
     def test_two_unclear_turns_hand_off(self):
@@ -168,7 +169,7 @@ class TestConversationRoutes(unittest.TestCase):
         self.assertEqual(first["routes"], ["clarify"])
         second = turn(svc, "t", "qwer")
         self.assertEqual(second["routes"], ["handoff"])
-        self.assertIn("I'm having trouble understanding", second["reply"])
+        self.assertIn("ticket TCK-", second["reply"])
         self.assertTrue(second["done"]["handoff"])
 
     def test_clear_turn_resets_the_failure_count(self):
@@ -187,11 +188,6 @@ class TestConversationRoutes(unittest.TestCase):
             out = turn(svc, "t", "boom")
         self.assertEqual(out["routes"], ["clarify"])
 
-    def test_return_instructions_come_from_the_policy_api(self):
-        svc = make_service(ScriptedRouter({"I want to return my laptop": decision("return_refund")}))
-        self.assertEqual(turn(svc, "t", "I want to return my laptop")["reply"],
-                         "To start a return, fill in the return form at https://forms.gle/return-form-dummy-link "
-                         "with your order number. Most items can be returned within 30 days, unopened.")
 
 
 class TestKnowledge(unittest.TestCase):
@@ -206,7 +202,7 @@ class TestKnowledge(unittest.TestCase):
     def test_unavailable_knowledge(self):
         svc = make_service(ScriptedRouter({"free shipping?": decision("knowledge")}),
                            knowledge=FakeKnowledge(unavailable=True))
-        with self.assertLogs("agent.graph.nodes", level="WARNING"):
+        with self.assertLogs("agent.graph.flows", level="WARNING"):
             out = turn(svc, "t", "free shipping?")
         self.assertIn("I can't look up store policies right now", out["reply"])
 
@@ -223,7 +219,7 @@ class TestBusinessAPIDown(unittest.TestCase):
 
         svc = make_service(ScriptedRouter({"where is ORD-1001?": decision("order_status", order_id="ORD-1001")}),
                            business=business_api(httpx.MockTransport(refuse)))
-        with self.assertLogs("agent.graph.nodes", level="ERROR"):
+        with self.assertLogs("agent.graph.flows", level="ERROR"):
             out = turn(svc, "t", "where is ORD-1001?")
         self.assertEqual(out["reply"], "I can't reach our order system right now. Please try again in a few minutes.")
 
@@ -255,9 +251,11 @@ class TestRasaParity(unittest.TestCase):
         self.assertIn("couldn't find \"Men's cotton jacket\" in our catalogue", turn(svc, "t", text)["reply"])
 
     def test_story_and_rule_return_request(self):
-        # story + rule: request_return -> utter_return_instructions
+        # story + rule: request_return -> utter_return_instructions. The agent goes further: a guided return.
         svc = make_service(ScriptedRouter({"I want to return my order": decision("return_refund")}))
-        self.assertIn("return form", turn(svc, "t", "I want to return my order")["reply"])
+        out = turn(svc, "t", "I want to return my order")
+        self.assertIn("Which order would you like to return?", out["reply"])
+        self.assertEqual(out["interrupt"]["slot"], "order_id")
 
     def test_rule_greet(self):
         # rule: greet -> utter_greet
