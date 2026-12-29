@@ -24,7 +24,9 @@ def missing_rag_config(use_hyde: bool = True) -> list[str]:
     return sorted(missing)
 
 
-def build_rag_controller(index_name: str | None = None, use_hyde: bool = True) -> AgenticRAGController:
+def build_rag_controller(index_name: str | None = None, use_hyde: bool = True,
+                         tools: dict | None = None) -> AgenticRAGController:
+    """tools: the generator's tool registry subset (default: all registered tools)."""
     missing = missing_rag_config(use_hyde)
     if missing:
         raise RAGNotConfiguredError("missing environment variables: " + ", ".join(missing))
@@ -35,4 +37,4 @@ def build_rag_controller(index_name: str | None = None, use_hyde: bool = True) -
 
     embedder = openai_embeddings()
     store = PineconeVectorStore(index_name=index_name, embedder=embedder)
-    return AgenticRAGController(Retriever(store, embedder), generator=RAGGenerator(), use_hyde=use_hyde)
+    return AgenticRAGController(Retriever(store, embedder), generator=RAGGenerator(tools=tools), use_hyde=use_hyde)

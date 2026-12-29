@@ -75,19 +75,37 @@ uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requi
 cp .env.example .env                      # add keys for live runs; tests and offline runs need none
 
 .venv/bin/python -m unittest discover -s tests -t .          # test suite (offline)
-.venv/bin/python -m api.wsgi                                 # API on 127.0.0.1:5000 (FLASK_PORT to change)
+.venv/bin/python -m api.wsgi                                 # business API on 127.0.0.1:5000 (FLASK_PORT to change)
+.venv/bin/uvicorn agent.app:app --port 8000                  # agent service (needs AGENT_AUTH_MODE, see below)
 .venv/bin/python -m rag.retrieval.index_sample_docs --dry-run         # chunk data/kb (add --create-index to upsert)
 .venv/bin/python -m rag.evaluation.evaluate_rag --offline             # RAG harness, plumbing check
 .venv/bin/python -m evals.router.router_eval --models keyword         # router harness
 .venv/bin/python -m evals.run_d2 --check                              # D2 model candidates: ready or not
 ```
 
+### Agent service (conversation layer)
+
+`POST /v1/chat {"message": "...", "thread_id": optional}` runs one conversation turn. It replies with
+JSON, or with Server-Sent Events when the request sends `Accept: text/event-stream`. If the bot
+asked for a detail (an order number, say), the next message on the same thread answers it.
+`GET /v1/threads/{id}` returns the history. Route, slot and flow logic live in `agent/graph/`.
+
+- **Identity:** `AGENT_AUTH_MODE=dev` identifies the customer by the `X-Customer-Email` header. It is
+  for development only, and JWT replaces it in Phase 3. Customers see only their own orders and threads.
+- **Offline:** `ROUTER_MODEL=keyword` runs without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
+  conversations across restarts; without it they live in memory.
+- **UI:** `cd frontend && CHAT_BACKEND=agent streamlit run streamlit_app.py` (UI deps in `frontend/requirements.txt`).
+- **Docker:** `docker compose up --build` starts Postgres, Redis, the business API, the agent and
+  Streamlit. The legacy Rasa services need `--profile rasa`.
+
+### RAG pipeline and evaluation
+
 - `POST /api/rag/query {"query": "..."}` answers through the agentic RAG pipeline. Without keys it
   returns 503 and lists the missing variables. The business endpoints work without keys.
 - Models are configuration (`GENERATOR_MODEL=provider:model`, see `rag/models.py` and `.env.example`).
 - The knowledge base lives in `data/kb/`. Its facts mirror `api/utils/mock_data.py`, and a test
   fails if the two drift apart.
-- Phase 0 baseline status and findings: [evals/baselines/phase0.md](evals/baselines/phase0.md).
+- Baseline status and findings: [Phase 0](evals/baselines/phase0.md), [Phase 1](evals/baselines/phase1.md). The router gate is judged on the held-out split: `python -m evals.router.router_eval --models <spec> --split heldout --gate`.
 
 ## Roadmap/Milestones
 

@@ -1,6 +1,7 @@
 # =====================================================================
-# RAG pipeline + business API + evaluation (Python 3.11+, tested on 3.12)
+# Agent service + RAG pipeline + business API + evaluation (Python 3.11+, tested on 3.12)
 # Rasa itself lives in requirements-rasa.txt until it is removed (Phase 4).
+# The Streamlit UI has its own frontend/requirements.txt.
 # =====================================================================
 
 # === ACTION SERVER BRIDGE (removed with Rasa in Phase 4) ===
@@ -15,6 +16,15 @@ langchain-text-splitters>=1.2,<2.0
 # === MODEL PROVIDERS (D2 candidates; OpenAI comes via langchain-openai) ===
 langchain-anthropic>=1.9,<2.0
 langchain-deepseek>=1.2,<2.0       # thinking mode; rag/models.py adds the reasoning pass-back it lacks
+
+# === AGENT SERVICE (LangGraph conversation layer) ===
+langgraph>=1.3,<2.0
+langgraph-checkpoint-postgres>=3.3,<4.0
+psycopg[binary,pool]>=3.3,<4.0
+fastapi>=0.170,<1.0
+uvicorn>=0.58,<1.0
+pydantic-settings>=2.16,<3.0
+httpx>=0.29,<1.0
 
 # === EMBEDDINGS & VECTOR DB ===
 pinecone>=11,<12          # formerly published as pinecone-client

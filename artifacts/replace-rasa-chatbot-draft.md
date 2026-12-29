@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phase 0 implemented on `feat/conversation-layer` |
+| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phase 0 and Phase 1 implemented on `feat/conversation-layer` |
 | **Date** | 2026-12-29 |
 | **Scope** | The conversation layer of *E-commerce Support Agentic RAG* (`rasa/`, `frontend/`, `rag/agents/`) and where it touches `api/` |
 | **Out of scope** | Changing business API behaviour, re-indexing the vector store, choosing a production cloud (listed as open decisions) |
@@ -711,6 +711,7 @@ Under `.shipnod/policy.yaml`, each new dependency needs approval before it is ad
 - **D2 provider packages (ShipNod decision, option B):** add `langchain-anthropic` and `langchain-deepseek`. `langchain-deepseek` 1.2.1 does not send `reasoning_content` back on tool turns, which DeepSeek's thinking mode requires, so `rag/models.py` wraps it to add the pass-back.
 - **D3:** Langfuse, probably self-hosted later.
 - **D7:** Docker Compose for now.
+- **Customer identity (ShipNod decision, option B):** in Phase 1 an `X-Customer-Email` header is accepted only with `AGENT_AUTH_MODE=dev`. Ownership checks are enforced from Phase 1 (orders and threads). JWT arrives in Phase 3. The knowledge pipeline gets read-only, identity-free tools only.
 - **Router taxonomy (refinement, Phase 0):** `out_of_scope` was added as its own route, so off-topic requests are measured separately from small talk.
 
 ---
@@ -759,6 +760,8 @@ These reflect the working tree on 2026-12-29, including uncommitted changes. "Mo
 - no knowledge-base documents in the repo (now `data/kb/`)
 
 See `evals/baselines/phase0.md`.
+
+**Phase 1 status:** item 10 is fixed (new Dockerfiles; compose file rewritten, with Rasa behind an opt-in profile). See `evals/baselines/phase1.md`.
 
 | # | Location | Issue | Impact | Plan |
 |---|---|---|---|---|

@@ -1,0 +1,3 @@
+# Streamlit demo UI (its own environment / container)
+streamlit>=1.69,<2.0
+requests>=2.31.0,<3.0.0

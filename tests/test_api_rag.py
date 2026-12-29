@@ -37,6 +37,17 @@ class TestBusinessEndpoints(unittest.TestCase):
         body = self.client.get("/api/products/Laptop Pro/stock").get_json()
         self.assertEqual(body["stock"]["stock"], 8)
 
+    def test_product_stock_resolves_loose_names(self):
+        body = self.client.get("/api/products/the galaxy/stock").get_json()
+        self.assertEqual(body["stock"]["product_name"], "Galaxy S21")
+
+    def test_order_ownership_header(self):
+        own = self.client.get("/api/orders/ORD-1001", headers={"X-Customer-Email": "Alice@Example.com"}).get_json()
+        self.assertEqual(own["status"]["status"], "Shipped")
+        other = self.client.get("/api/orders/ORD-1001", headers={"X-Customer-Email": "bob@example.com"}).get_json()
+        missing = self.client.get("/api/orders/ORD-9999", headers={"X-Customer-Email": "bob@example.com"}).get_json()
+        self.assertEqual(other["status"], missing["status"])  # indistinguishable from a missing order
+
     def test_policy_endpoints(self):
         for path in ("/api/shipping", "/api/payment/methods", "/api/payment/policy",
                      "/api/returns/policy", "/api/refunds/policy?product_id=PROD-001", "/api/warranty/PROD-002"):

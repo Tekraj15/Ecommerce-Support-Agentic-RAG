@@ -1,12 +1,25 @@
-import streamlit as st
+import os
+import re
+import uuid
+
 import requests
-from datetime import datetime
+import streamlit as st
 
-# API Configuration
-FLASK_API_BASE_URL = "http://localhost:5000/api"
-RASA_ENDPOINT = "http://localhost:5005/webhooks/rest/webhook"
+# API configuration (environment variables; defaults suit a local run)
+FLASK_API_BASE_URL = os.getenv("FLASK_API_URL", "http://localhost:5000/api").rstrip("/")
+RASA_ENDPOINT = os.getenv("RASA_ENDPOINT", "http://localhost:5005/webhooks/rest/webhook")
+AGENT_API_URL = os.getenv("AGENT_API_URL", "http://localhost:8000").rstrip("/")
+CHAT_BACKEND = os.getenv("CHAT_BACKEND", "rasa").lower()  # "rasa" until the Phase 4 cutover, or "agent"
+TIMEOUT_S = 30
 
-# UI Configuration
+# Mock customers from api/utils/mock_data.py. Dev-mode identity only (AGENT_AUTH_MODE=dev).
+DEV_CUSTOMERS = {
+    "Not signed in": None,
+    "Alice (ORD-1001)": "alice@example.com",
+    "Bob (ORD-1002)": "bob@example.com",
+    "Carl (ORD-1003)": "carl@example.com",
+}
+
 st.set_page_config(
     page_title="E-Commerce AI Support",
     page_icon="🤖",
@@ -14,42 +27,25 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS
 st.markdown("""
 <style>
-    .stTextInput>div>div>input {
-        border-radius: 20px;
-        padding: 12px;
-    }
     .stButton>button {
         border-radius: 20px;
         padding: 8px 20px;
         background: #2563eb;
         color: white;
     }
-    .chat-message {
-        padding: 15px;
-        border-radius: 15px;
-        margin: 10px 0;
-    }
-    .user-message {
-        background: #f0f4f8;
-    }
-    .bot-message {
-        background: #2563eb15;
-    }
 </style>
 """, unsafe_allow_html=True)
 
-# Session State Initialization
-if 'chat_history' not in st.session_state:
-    st.session_state.chat_history = []
+# Session state
+st.session_state.setdefault("chat_history", [])
+st.session_state.setdefault("thread_id", None)
+st.session_state.setdefault("customer", None)
 
-# Header Section
 st.title("🛒 Smart E-Commerce Support Agent")
 st.markdown("---")
 
-# Sidebar Configuration
 with st.sidebar:
     st.header("Navigation")
     action = st.radio(
@@ -57,136 +53,119 @@ with st.sidebar:
         ["AI Assistant Chat", "Order Tracking", "Product Availability"],
         index=0
     )
-    
+
+    st.markdown("---")
+    label = st.selectbox("Signed in as (dev only)", list(DEV_CUSTOMERS), index=1)
+    customer = DEV_CUSTOMERS[label]
+    if customer != st.session_state.customer:
+        # Conversations belong to one customer: switching identity starts a new one.
+        st.session_state.customer = customer
+        st.session_state.thread_id = None
+        st.session_state.chat_history = []
+    st.caption(f"Chat backend: **{CHAT_BACKEND}**")
+    if st.button("New conversation"):
+        st.session_state.thread_id = None
+        st.session_state.chat_history = []
+
     st.markdown("---")
     st.markdown("**Need Help?**")
     st.markdown("📞 Contact Support: support@ecom.ai")
     st.markdown("📧 Email: contact@ecom.ai")
 
-# API Helper Functions
-def handle_api_call(endpoint, method='GET', params=None):
+
+def identity_headers() -> dict:
+    return {"X-Customer-Email": st.session_state.customer} if st.session_state.customer else {}
+
+
+def handle_api_call(endpoint, method="GET", params=None, headers=None):
     try:
         with st.spinner("Processing..."):
-            if method == 'GET':
-                response = requests.get(endpoint)
-            elif method == 'POST':
-                response = requests.post(endpoint, json=params)
-            
+            if method == "GET":
+                response = requests.get(endpoint, headers=headers, timeout=TIMEOUT_S)
+            else:
+                response = requests.post(endpoint, json=params, headers=headers, timeout=TIMEOUT_S)
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException as e:
         st.error(f"API Error: {str(e)}")
         return None
 
-# Chat Interface
+
+def ask_agent(message: str) -> str:
+    body = {"message": message}
+    if st.session_state.thread_id:
+        body["thread_id"] = st.session_state.thread_id
+    result = handle_api_call(f"{AGENT_API_URL}/v1/chat", method="POST", params=body, headers=identity_headers())
+    if not result:
+        return "Sorry, I'm having trouble connecting to the service."
+    st.session_state.thread_id = result.get("thread_id")
+    return result.get("reply") or result.get("error") or "Sorry, I didn't get a reply."
+
+
+def ask_rasa(message: str) -> str:
+    sender = st.session_state.thread_id or uuid.uuid4().hex
+    st.session_state.thread_id = sender
+    result = handle_api_call(RASA_ENDPOINT, method="POST", params={"sender": sender, "message": message})
+    if not result:
+        return "Sorry, I'm having trouble connecting to the service."
+    return "\n\n".join(m.get("text", "") for m in result if m.get("text")) or "I didn't understand that."
+
+
 if action == "AI Assistant Chat":
     st.subheader("💬 AI Support Assistant")
-    
-    # Chat Container
-    chat_container = st.container()
-    
-    # Display Chat History
-    with chat_container:
-        for msg in st.session_state.chat_history:
-            css_class = "user-message" if msg['sender'] == 'user' else "bot-message"
-            st.markdown(
-                f"<div class='chat-message {css_class}'>"
-                f"<strong>{msg['sender'].title()}:</strong> {msg['content']}<br>"
-                f"<small>{msg['timestamp']}</small>"
-                "</div>", 
-                unsafe_allow_html=True
-            )
-    
-    # Input Section
-    user_input = st.text_input(
-        "Type your message:", 
-        placeholder="How can I help you today?",
-        key="chat_input"
-    )
-    
-    col1, col2 = st.columns([1, 0.1])
-    with col1:
-        if st.button("Send Message", key="send_button"):
-            if user_input.strip():
-                # Add user message to history
-                st.session_state.chat_history.append({
-                    "sender": "user",
-                    "content": user_input,
-                    "timestamp": datetime.now().strftime("%H:%M:%S")
-                })
-                
-                # Get bot response
-                bot_response = handle_api_call(
-                    RASA_ENDPOINT,
-                    method='POST',
-                    params={"sender": "user", "message": user_input}
-                )
-                
-                if bot_response:
-                    for message in bot_response:
-                        st.session_state.chat_history.append({
-                            "sender": "bot",
-                            "content": message.get("text", "I didn't understand that"),
-                            "timestamp": datetime.now().strftime("%H:%M:%S")
-                        })
-                else:
-                    st.session_state.chat_history.append({
-                        "sender": "bot",
-                        "content": "Sorry, I'm having trouble connecting to the service.",
-                        "timestamp": datetime.now().strftime("%H:%M:%S")
-                    })
-                
-                # Rerun to update display
-                st.rerun()
 
-# Order Tracking Section
+    for msg in st.session_state.chat_history:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    if prompt := st.chat_input("How can I help you today?"):
+        st.session_state.chat_history.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+        reply = ask_agent(prompt) if CHAT_BACKEND == "agent" else ask_rasa(prompt)
+        st.session_state.chat_history.append({"role": "assistant", "content": reply})
+        with st.chat_message("assistant"):
+            st.markdown(reply)
+
 elif action == "Order Tracking":
     st.subheader("📦 Real-Time Order Tracking")
-    
+
     with st.form("order_tracking_form"):
-        order_id = st.text_input(
-            "Order ID:",
-            placeholder="Enter your 12-digit order number",
-            max_chars=12
-        )
-        
+        order_id = st.text_input("Order ID:", placeholder="e.g. ORD-1001", max_chars=20)
+
         if st.form_submit_button("Track Order", use_container_width=True):
-            if len(order_id) != 12 or not order_id.isalnum():
-                st.error("Please enter a valid 12-character order ID")
+            order_id = order_id.strip().upper()
+            if not re.fullmatch(r"ORD-\d+", order_id):
+                st.error("Please enter an order ID like ORD-1001")
             else:
-                result = handle_api_call(f"{FLASK_API_BASE_URL}/orders/{order_id}")
-                if result:
+                result = handle_api_call(f"{FLASK_API_BASE_URL}/orders/{order_id}", headers=identity_headers())
+                status = (result or {}).get("status") or {}
+                if result and status.get("status") not in (None, "Not found"):
                     with st.expander("Order Details", expanded=True):
                         cols = st.columns(3)
-                        cols[0].metric("Order Status", result.get('status', 'Unknown'))
-                        cols[1].metric("Last Updated", result.get('last_updated', 'N/A'))
-                        cols[2].metric("Estimated Delivery", result.get('delivery_date', 'N/A'))
-                        
-                        st.map({
-                            'latitude': [result.get('location', {}).get('lat', 0)],
-                            'longitude': [result.get('location', {}).get('lng', 0)]
-                        })
+                        cols[0].metric("Order Status", status.get("status"))
+                        cols[1].metric("Estimated Delivery", status.get("eta") or "N/A")
+                        cols[2].metric("Product", status.get("product_id") or "N/A")
+                elif result:
+                    st.warning(f"No order {order_id} found for this account.")
 
-# Product Availability Section
 elif action == "Product Availability":
     st.subheader("📊 Product Stock Checker")
-    
+
     with st.form("stock_check_form"):
-        product_name = st.text_input(
-            "Product Name:",
-            placeholder="Enter exact product name",
-            key="product_input"
-        )
-        
+        product_name = st.text_input("Product Name:", placeholder="e.g. Laptop Pro", key="product_input")
+
         if st.form_submit_button("Check Availability", use_container_width=True):
             if not product_name.strip():
                 st.error("Please enter a product name")
             else:
-                result = handle_api_call(f"{FLASK_API_BASE_URL}/products/{product_name}/stock")
-                if result:
+                result = handle_api_call(f"{FLASK_API_BASE_URL}/products/{product_name.strip()}/stock")
+                info = (result or {}).get("stock") or {}
+                if isinstance(info.get("stock"), int):
                     cols = st.columns(3)
-                    cols[0].metric("Product Name", product_name)
-                    cols[1].metric("Available Stock", result.get('stock', 0))
-                    cols[2].metric("Restock ETA", result.get('restock_date', 'N/A'))
-                    
-                    st.progress(min(result.get('stock', 0)/100, 1.0))
+                    cols[0].metric("Product", info.get("product_name") or product_name)
+                    cols[1].metric("Available Stock", info["stock"])
+                    cols[2].metric("Restock ETA", info.get("restock_date") or "N/A")
+                    st.progress(min(info["stock"] / 100, 1.0))
+                elif result:
+                    st.warning(f"No product matching \"{product_name}\" found.")

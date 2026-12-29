@@ -1,0 +1,166 @@
+"""
+Agent service HTTP API.
+
+    POST /v1/chat                      {"message": "...", "thread_id": optional}
+    POST /v1/threads/{thread_id}/resume {"value": ...}   structured answer to a pending interrupt
+    GET  /v1/threads/{thread_id}        history and pending interrupt
+    GET  /health
+
+Responses are Server-Sent Events when the request has `Accept: text/event-stream`, otherwise
+JSON ({"thread_id", "reply", "interrupt", "routes", "citations", "events"}). Event names are
+listed in agent/service.py.
+
+Run:  uvicorn agent.app:app --port 8000
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from contextlib import asynccontextmanager
+from typing import Annotated, Any, Iterator
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+
+from agent.service import ChatService, NoPendingInterrupt, ThreadNotFound, build_service
+from agent.settings import AgentSettings
+
+logger = logging.getLogger(__name__)
+
+THREAD_ID = r"^[A-Za-z0-9_-]{1,64}$"
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1)
+    thread_id: str | None = Field(default=None, pattern=THREAD_ID)
+
+
+class ResumeRequest(BaseModel):
+    value: Any
+
+
+def chat_service(request: Request) -> ChatService:
+    return request.app.state.chat
+
+
+def current_customer(request: Request) -> str | None:
+    """The only place identity is resolved. Dev mode trusts X-Customer-Email; JWT replaces it in Phase 3."""
+    if request.app.state.settings.auth_mode != "dev":
+        return None
+    raw = request.headers.get("X-Customer-Email")
+    if raw is None or not raw.strip():
+        return None
+    email = raw.strip().lower()
+    if not _EMAIL.match(email):
+        raise HTTPException(status_code=400, detail="Invalid X-Customer-Email header")
+    return email
+
+
+# Module level on purpose: with `from __future__ import annotations`, FastAPI resolves these by name.
+ChatDep = Annotated[ChatService, Depends(chat_service)]
+CustomerDep = Annotated[str | None, Depends(current_customer)]
+
+
+def create_app(service: ChatService | None = None, settings: AgentSettings | None = None) -> FastAPI:
+    """With `service`, the app uses it as is (tests). Otherwise it builds the production service at startup."""
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # No-op if logging is already configured (e.g. by tests or an embedding server).
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        app.state.settings = settings or AgentSettings()
+        close = None
+        if service is None:
+            app.state.chat, close = build_service(app.state.settings)
+        else:
+            app.state.chat = service
+        try:
+            yield
+        finally:
+            if close:
+                close()
+
+    app = FastAPI(title="E-commerce Support Agent", version="0.1.0", lifespan=lifespan)
+
+    def respond(request: Request, thread_id: str, events: Iterator[dict[str, Any]]):
+        if "text/event-stream" in request.headers.get("accept", ""):
+            def sse() -> Iterator[str]:
+                for event in events:
+                    yield f"event: {event['event']}\ndata: {json.dumps(event['data'])}\n\n"
+            return StreamingResponse(sse(), media_type="text/event-stream",
+                                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        collected = list(events)
+        done = next((e["data"] for e in collected if e["event"] == "done"), {})
+        error = next((e["data"] for e in collected if e["event"] == "error"), None)
+        body = {
+            "thread_id": thread_id,
+            "reply": "\n\n".join(e["data"]["content"] for e in collected if e["event"] == "message"),
+            "interrupt": next((e["data"] for e in collected if e["event"] == "interrupt"), None),
+            "routes": done.get("routes", []),
+            "citations": done.get("citations", []),
+            "handoff": done.get("handoff", False),
+            "events": collected,
+        }
+        if error:
+            body["error"] = error["message"]
+        return JSONResponse(body, status_code=500 if error else 200)
+
+    @app.get("/health")
+    def health(request: Request):
+        chat = request.app.state.chat
+        return {"status": "ok", "checkpointer": chat.checkpointer_kind}
+
+    @app.post("/v1/chat")
+    def chat(body: ChatRequest, request: Request, chat: ChatDep, customer: CustomerDep):
+        limit = request.app.state.settings.max_message_chars
+        message = body.message.strip()
+        if not message:
+            raise HTTPException(status_code=422, detail="message is empty")
+        if len(message) > limit:
+            raise HTTPException(status_code=422, detail=f"message is longer than {limit} characters")
+        thread_id = body.thread_id or uuid.uuid4().hex
+        try:
+            events = chat.send(thread_id, message, customer)
+            first = next(events)  # surface ownership errors before the response starts
+        except ThreadNotFound:
+            raise HTTPException(status_code=404, detail="Thread not found")
+        return respond(request, thread_id, _prepend(first, events))
+
+    @app.post("/v1/threads/{thread_id}/resume")
+    def resume(thread_id: str, body: ResumeRequest, request: Request, chat: ChatDep, customer: CustomerDep):
+        _check_thread_id(thread_id)
+        try:
+            events = chat.resume(thread_id, body.value, customer)
+            first = next(events)
+        except ThreadNotFound:
+            raise HTTPException(status_code=404, detail="Thread not found")
+        except NoPendingInterrupt:
+            raise HTTPException(status_code=409, detail="This conversation is not waiting for input")
+        return respond(request, thread_id, _prepend(first, events))
+
+    @app.get("/v1/threads/{thread_id}")
+    def get_thread(thread_id: str, chat: ChatDep, customer: CustomerDep):
+        _check_thread_id(thread_id)
+        try:
+            return chat.get_thread(thread_id, customer)
+        except ThreadNotFound:
+            raise HTTPException(status_code=404, detail="Thread not found")
+
+    return app
+
+
+def _check_thread_id(thread_id: str) -> None:
+    if not re.match(THREAD_ID, thread_id):
+        raise HTTPException(status_code=422, detail="Invalid thread id")
+
+
+def _prepend(first: dict[str, Any], rest: Iterator[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    yield first
+    yield from rest
+
+
+app = create_app()

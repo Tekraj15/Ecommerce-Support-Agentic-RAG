@@ -22,8 +22,9 @@ api_blueprint = Blueprint('api', __name__)
 # === Core Business Endpoints ===
 @api_blueprint.route('/orders/<order_id>', methods=['GET'])
 def order_status(order_id):
-    """Get order status by order ID"""
-    status = get_order_status(order_id)
+    """Get order status by order ID. With an X-Customer-Email header, only that customer's
+    orders are visible (anonymous calls keep the legacy behaviour until JWT auth in Phase 3)."""
+    status = get_order_status(order_id, request.headers.get("X-Customer-Email"))
     return jsonify({"order_id": order_id, "status": status})
 
 @api_blueprint.route('/products/<product_name>/stock', methods=['GET'])
