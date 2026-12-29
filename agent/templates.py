@@ -67,6 +67,9 @@ TEMPLATES: dict[str, str] = {
     "handoff_ticket": "I've passed this conversation to our support team (ticket {ticket_id}). Someone will "
                       "pick it up shortly.",
     "handoff_declined": "No problem. Is there anything else I can help with?",
+    # guardrails
+    "safe_refusal": "Sorry, I can't help with that. I can help with orders, stock, returns and store policies.",
+    "safe_fallback": "Sorry, I can't share that. Is there anything else I can help with?",
     # failures
     "knowledge_unavailable": "I can't look up store policies right now. Please try again shortly, or ask me "
                              "to connect you with our team.",

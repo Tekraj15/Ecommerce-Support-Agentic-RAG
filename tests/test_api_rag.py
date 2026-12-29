@@ -117,3 +117,20 @@ class TestImportGraph(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestConfigSecrets(unittest.TestCase):
+    def test_no_hard_coded_secrets_and_production_fails_fast(self):
+        import importlib
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            import config
+            importlib.reload(config)
+            self.assertIsNone(config.Config.SECRET_KEY)
+            with self.assertRaisesRegex(RuntimeError, "SECRET_KEY, JWT_SECRET_KEY"):
+                config.ProductionConfig.validate()
+        with mock.patch.dict(os.environ, {"FLASK_SECRET_KEY": "a" * 32, "JWT_SECRET_KEY": "b" * 32}, clear=True):
+            importlib.reload(config)
+            self.assertIs(config.ProductionConfig.validate(), config.ProductionConfig)
+        importlib.reload(config)
+

@@ -21,7 +21,8 @@ def build_graph(deps: AgentDeps, checkpointer=None, store=None):
     nodes = SupportNodes(deps)
     graph = StateGraph(SupportState)
     graph.add_node("router", nodes.router)
-    graph.add_node("dispatch", nodes.dispatch, destinations=(*ROUTES, "respond"))
+    graph.add_node("dispatch", nodes.dispatch, destinations=(*ROUTES, "safe_refusal", "respond"))
+    graph.add_node("safe_refusal", nodes.safe_refusal, destinations=("dispatch",))
     for route in ROUTES:
         graph.add_node(route, getattr(nodes, route), destinations=("dispatch", "ask", "ask_confirm"))
     for action in ACTION_NODES:

@@ -25,12 +25,17 @@ class AgentSettings(BaseSettings):
 
     # provider:model spec (rag/models.py), or "keyword" for the offline dev router.
     router_model: str = Field("openai:gpt-5.4-mini", validation_alias=AliasChoices("ROUTER_MODEL", "AGENT_ROUTER_MODEL"))
+    router_fallback_model: str | None = Field(None, validation_alias=AliasChoices("ROUTER_FALLBACK_MODEL",
+                                                                                 "AGENT_ROUTER_FALLBACK_MODEL"))
     router_min_confidence: float = 0.6
     router_history_messages: int = 6
 
     # corrective (default) | legacy (Phase 0 controller) | offline (keyless development)
     knowledge_backend: Literal["corrective", "legacy", "offline"] = "corrective"
     kb_dir: str = "data/kb"
+
+    rate_limit_per_minute: int = 30   # per customer (or client IP when anonymous); 0 disables
+    thread_lock_timeout_s: float = 10.0  # wait for a busy conversation before answering 409
 
     max_message_chars: int = 2000
     max_slot_attempts: int = 2   # times the bot asks for the same missing detail before giving up

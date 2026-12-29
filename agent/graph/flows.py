@@ -122,6 +122,7 @@ class FlowNodes(ControlNodes):
         except BusinessAPIError:
             logger.exception("Restock subscription failed")
             return _done(state, render("service_unavailable"), **cleared)
+        self.deps.metrics.write("subscribe_restock", result.status)
         if result.status not in ("created", "replayed"):
             return _done(state, render("stock_unknown_product", product=product), **cleared)
         remember_issue(runtime.store, customer, "restock_subscription", result.data["subscription_id"], product=product)
@@ -184,6 +185,7 @@ class FlowNodes(ControlNodes):
         except BusinessAPIError:
             logger.exception("Return creation failed")
             return _done(state, render("service_unavailable"), **cleared)
+        self.deps.metrics.write("create_return", result.status)
         if result.status == "not_found":
             return _done(state, render("order_not_found", order_id=order_id), **cleared)
         if result.status == "rejected":
@@ -211,6 +213,7 @@ class FlowNodes(ControlNodes):
             return _done(state, render("knowledge_unavailable"))
         if result.get("kb_gap"):
             record_kb_gap(runtime.store, question)
+            self.deps.metrics.kb_gap()
         if result.get("abstained"):
             if state.get("handoff_requested"):
                 return _done(state, render("kb_gap"))
@@ -240,6 +243,7 @@ class FlowNodes(ControlNodes):
             ticket_id = result.data.get("ticket_id")
         except BusinessAPIError:
             logger.exception("Could not create a handoff ticket")
+        self.deps.metrics.handoff(reason)
         if ticket_id and customer:
             remember_issue(runtime.store, customer, "handoff", ticket_id, reason=reason)
         if ticket_id:

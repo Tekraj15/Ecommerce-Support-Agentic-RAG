@@ -92,14 +92,11 @@ def latest_customer_text(messages: Sequence[BaseMessage]) -> str:
 
 
 class LLMRouter:
-    def __init__(self, spec: str, model=None):
-        from rag.models import build_chat_model, structured_output_method
+    def __init__(self, spec: str, model=None, fallback_spec: str | None = None):
+        from rag.models import structured_model
 
         self.spec = spec
-        model = model if model is not None else build_chat_model(spec)
-        method = structured_output_method(spec)
-        kwargs = {"include_raw": True} | ({"method": method} if method else {})
-        self._structured = model.with_structured_output(RouteDecision, **kwargs)
+        self._structured = structured_model(spec, RouteDecision, fallback_spec, include_raw=True, model=model)
 
     def route(self, messages: Sequence[BaseMessage], pending_slot: str | None = None) -> tuple[RouteDecision, Usage]:
         system = ROUTER_SYSTEM_PROMPT
@@ -126,8 +123,8 @@ class KeywordRouter:
         return keyword_route(latest_customer_text(messages)), {}
 
 
-def build_router(spec: str) -> Router:
+def build_router(spec: str, fallback_spec: str | None = None) -> Router:
     if spec == "keyword":
         logger.warning("ROUTER_MODEL=keyword: using the offline keyword router (development only)")
         return KeywordRouter()
-    return LLMRouter(spec)
+    return LLMRouter(spec, fallback_spec=fallback_spec)

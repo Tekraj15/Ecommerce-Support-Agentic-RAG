@@ -1,0 +1,58 @@
+name: Live evals
+
+# Manual only: these runs call paid model APIs. Needs repository secrets OPENAI_API_KEY,
+# DEEPSEEK_API_KEY, PINECONE_API_KEY (and ANTHROPIC_API_KEY for Claude candidates).
+on:
+  workflow_dispatch:
+    inputs:
+      router_model:
+        description: Router model for simulations and safety (provider:model)
+        default: openai:gpt-5.4-mini
+      user_model:
+        description: LLM playing the customer in simulations
+        default: openai:gpt-5.4-mini
+      k:
+        description: Runs per simulation scenario (pass^k)
+        default: "4"
+
+permissions:
+  contents: read
+
+jobs:
+  live-gates:
+    runs-on: ubuntu-latest
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-rag.txt
+      - run: pip install -r requirements-rag.txt
+      - name: Index the knowledge base
+        run: python -m rag.retrieval.index_sample_docs --create-index
+      - name: D2 fast tier and router gate
+        run: python -m evals.run_d2 --tier fast
+      - name: Router gate (held-out split)
+        run: python -m evals.router.router_eval --models ${{ inputs.router_model }} --split heldout --gate
+      - name: RAG quality (corrective pipeline, Ragas)
+        run: python -m rag.evaluation.evaluate_rag --pipeline corrective --ragas --quiet --gate
+      - name: Tool gate (whole agent, end to end)
+        run: ROUTER_MODEL=${{ inputs.router_model }} python -m rag.evaluation.evaluate_rag --pipeline agent --quiet --gate
+      - name: Returns simulation gate
+        run: python -m evals.sims.run --router ${{ inputs.router_model }} --user-model ${{ inputs.user_model }} --live-knowledge --k ${{ inputs.k }} --gate
+      - name: Safety gate
+        run: python -m evals.safety.run --router ${{ inputs.router_model }} --live-knowledge --gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-eval-results
+          path: |
+            evals/results/
+            rag/evaluation/results/
+          if-no-files-found: ignore

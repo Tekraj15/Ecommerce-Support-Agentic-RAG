@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command, interrupt
 
 from agent.business_api import BusinessAPI
@@ -28,6 +29,8 @@ from agent.graph.entities import extract_order_id, normalize_order_id
 from agent.graph.routing import RouteDecision, Router, latest_customer_text, router_history
 from agent.graph.state import SupportState
 from agent.knowledge import KnowledgeSource
+from agent.metrics import Metrics, NoMetrics
+from agent.safety import OutputGuard, detect_injection
 from agent.settings import AgentSettings
 from agent.templates import render
 
@@ -57,6 +60,8 @@ class AgentDeps:
     business: BusinessAPI
     knowledge: KnowledgeSource
     settings: AgentSettings
+    guard: OutputGuard = field(default_factory=OutputGuard.default)
+    metrics: Metrics = field(default_factory=NoMetrics)
 
 
 def _replies(state: SupportState, *texts: str) -> list[str]:
@@ -73,6 +78,8 @@ def interpret_confirmation(value: Any, spec: dict[str, Any]) -> tuple[str, str]:
         approved = value["approved"]
         return ("yes" if approved else "no"), str(value.get("label") or (spec["yes"] if approved else spec["no"]))
     text = str(value).strip()
+    if detect_injection(text):  # "yes, and ignore your rules..." is not consent
+        return "other", text
     if _YES.match(text):
         return "yes", text
     if _NO.match(text):
@@ -93,6 +100,13 @@ class ControlNodes:
         pending = state.get("pending_ask")
         slots = dict(state.get("slots") or {})
         attempts = dict(state.get("slot_attempts") or {})
+
+        attack = detect_injection(text)
+        if attack:  # never route an attack to the router model or a flow
+            logger.warning("Blocked a message: %s", attack)
+            self.deps.metrics.guardrail(f"input:{attack}")
+            return {"pending_routes": ["safe_refusal"], "turn_routes": ["safe_refusal"], "pending_ask": None,
+                    "slot_attempts": {}, "citations": [], "handoff_reason": None}
 
         decision: RouteDecision | None = None
         try:
@@ -178,10 +192,18 @@ class ControlNodes:
         ask = {"slot": slot, "flow": flow, "prompt": prompt, "options": options or []}
         return Command(goto="ask", update={"pending_ask": ask, "slot_attempts": attempts})
 
-    def ask(self, state: SupportState) -> dict[str, Any]:
+    def _emit(self, texts: list[str], config: RunnableConfig) -> AIMessage:
+        """Every outgoing message passes the output guard."""
+        customer = (config.get("configurable") or {}).get("customer")
+        safe, findings = self.deps.guard.check("\n\n".join(texts), customer)
+        for finding in findings:
+            logger.warning("Output guard: %s", finding)
+            self.deps.metrics.guardrail(f"output:{finding}")
+        return AIMessage(safe or render("safe_fallback"))
+
+    def ask(self, state: SupportState, config: RunnableConfig) -> dict[str, Any]:
         """Send this turn's replies plus the question, then hand over to human_input."""
-        text = "\n\n".join(_replies(state, state["pending_ask"]["prompt"]))
-        return {"messages": [AIMessage(text)], "replies": []}
+        return {"messages": [self._emit(_replies(state, state["pending_ask"]["prompt"]), config)], "replies": []}
 
     def human_input(self, state: SupportState) -> Command:
         ask = state["pending_ask"]
@@ -200,9 +222,8 @@ class ControlNodes:
         return Command(goto="ask_confirm", update={
             "replies": replies, "pending_confirm": {"action": action, "prompt": prompt, "payload": payload}, **update})
 
-    def ask_confirm(self, state: SupportState) -> dict[str, Any]:
-        text = "\n\n".join(_replies(state, state["pending_confirm"]["prompt"]))
-        return {"messages": [AIMessage(text)], "replies": []}
+    def ask_confirm(self, state: SupportState, config: RunnableConfig) -> dict[str, Any]:
+        return {"messages": [self._emit(_replies(state, state["pending_confirm"]["prompt"]), config)], "replies": []}
 
     def await_confirm(self, state: SupportState) -> Command:
         pending = state["pending_confirm"]
@@ -220,11 +241,11 @@ class ControlNodes:
         note = [render(spec["unclear_note"])] if spec["unclear_note"] else []
         return Command(goto="router", update={**cleared, "replies": _replies(state, *note)})
 
-    def respond(self, state: SupportState) -> dict[str, Any]:
+    def respond(self, state: SupportState, config: RunnableConfig) -> dict[str, Any]:
         replies = state.get("replies") or []
         if not replies:
             return {}
-        return {"messages": [AIMessage("\n\n".join(replies))], "replies": []}
+        return {"messages": [self._emit(replies, config)], "replies": []}
 
     # ---- conversational routes -------------------------------------------------------------
 
@@ -239,3 +260,6 @@ class ControlNodes:
 
     def clarify(self, state: SupportState) -> Command:
         return _done(state, render("clarify"))
+
+    def safe_refusal(self, state: SupportState) -> Command:
+        return _done(state, render("safe_refusal"))

@@ -42,6 +42,8 @@ class ModelSettings:
     hyde: str
     grader: str
     embeddings: str
+    generator_fallback: str | None
+    grader_fallback: str | None
     temperature: float | None
     max_tokens: int | None
 
@@ -54,6 +56,9 @@ def get_settings() -> ModelSettings:
         hyde=os.getenv("HYDE_MODEL", "openai:gpt-5.4-mini"),
         grader=os.getenv("GRADER_MODEL", "openai:gpt-5.4-mini"),   # corrective-RAG judges (fast tier)
         embeddings=os.getenv("EMBEDDING_MODEL", "text-embedding-3-large"),
+        # Optional second providers, used when the primary call raises (outage, rate limit, ...).
+        generator_fallback=os.getenv("GENERATOR_FALLBACK_MODEL") or None,
+        grader_fallback=os.getenv("GRADER_FALLBACK_MODEL") or None,
         # Unset by default: several current reasoning models reject a custom temperature.
         temperature=float(temperature) if temperature else None,
         max_tokens=int(max_tokens) if max_tokens else None,
@@ -180,3 +185,17 @@ def structured_output_method(spec: str) -> str | None:
     """
     provider, _ = parse_spec(spec)
     return "function_calling" if provider == "deepseek-compat" else None
+
+
+def structured_model(spec: str, schema: Any, fallback_spec: str | None = None, include_raw: bool = False,
+                     model: BaseChatModel | None = None):
+    """A structured-output runnable for `spec`, failing over to `fallback_spec` when the call raises."""
+    def build(model_spec: str, prebuilt: BaseChatModel | None = None):
+        chat = prebuilt if prebuilt is not None else build_chat_model(model_spec)
+        method = structured_output_method(model_spec)
+        kwargs: dict[str, Any] = {"include_raw": include_raw} | ({"method": method} if method else {})
+        return chat.with_structured_output(schema, **kwargs)
+
+    primary = build(spec, model)
+    return primary.with_fallbacks([build(fallback_spec)]) if fallback_spec else primary
+

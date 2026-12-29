@@ -4,7 +4,11 @@ Agent service HTTP API.
     POST /v1/chat                      {"message": "...", "thread_id": optional}
     POST /v1/threads/{thread_id}/resume {"value": ...}   structured answer to a pending interrupt
     GET  /v1/threads/{thread_id}        history and pending interrupt
+    POST /v1/feedback                   {"thread_id", "rating": "up"|"down", "comment": optional}
     GET  /health
+
+Chat and resume are rate limited per customer (or client IP when anonymous): 429 with Retry-After.
+A second request on a conversation that is still running waits briefly, then gets 409.
 
 Responses are Server-Sent Events when the request has `Accept: text/event-stream`, otherwise
 JSON ({"thread_id", "reply", "interrupt", "routes", "citations", "events"}). Event names are
@@ -19,13 +23,14 @@ import logging
 import re
 import uuid
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, Iterator
+from typing import Annotated, Any, Iterator, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from agent.service import ChatService, NoPendingInterrupt, ThreadNotFound, build_service
+from agent.ratelimit import SlidingWindowLimiter
+from agent.service import ChatService, NoPendingInterrupt, ThreadBusy, ThreadNotFound, build_service
 from agent.settings import AgentSettings
 
 logger = logging.getLogger(__name__)
@@ -41,6 +46,12 @@ class ChatRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     value: Any
+
+
+class FeedbackRequest(BaseModel):
+    thread_id: str = Field(pattern=THREAD_ID)
+    rating: Literal["up", "down"]
+    comment: str | None = Field(default=None, max_length=1000)
 
 
 def chat_service(request: Request) -> ChatService:
@@ -60,9 +71,19 @@ def current_customer(request: Request) -> str | None:
     return email
 
 
+def rate_limit(request: Request, customer: Annotated[str | None, Depends(current_customer)]) -> None:
+    key = customer or f"ip:{request.client.host if request.client else 'unknown'}"
+    allowed, retry_after = request.app.state.limiter.allow(key)
+    if not allowed:
+        request.app.state.chat.metrics.rate_limited()
+        raise HTTPException(status_code=429, detail="Too many messages; please slow down",
+                            headers={"Retry-After": str(max(1, int(retry_after + 0.999)))})
+
+
 # Module level on purpose: with `from __future__ import annotations`, FastAPI resolves these by name.
 ChatDep = Annotated[ChatService, Depends(chat_service)]
 CustomerDep = Annotated[str | None, Depends(current_customer)]
+RateLimited = Depends(rate_limit)
 
 
 def create_app(service: ChatService | None = None, settings: AgentSettings | None = None) -> FastAPI:
@@ -71,10 +92,15 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.settings = settings or AgentSettings()
+        app.state.limiter = SlidingWindowLimiter(app.state.settings.rate_limit_per_minute)
         close = None
         if service is None:
             # Production path only (tests pass a service). No-op if logging is already configured.
             logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+            from agent.safety import PIIMaskingFilter
+
+            for handler in logging.getLogger().handlers:  # mask personal data in every log line
+                handler.addFilter(PIIMaskingFilter())
             app.state.chat, close = build_service(app.state.settings)
         else:
             app.state.chat = service
@@ -114,7 +140,7 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
         chat = request.app.state.chat
         return {"status": "ok", "checkpointer": chat.checkpointer_kind}
 
-    @app.post("/v1/chat")
+    @app.post("/v1/chat", dependencies=[RateLimited])
     def chat(body: ChatRequest, request: Request, chat: ChatDep, customer: CustomerDep):
         limit = request.app.state.settings.max_message_chars
         message = body.message.strip()
@@ -125,12 +151,14 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
         thread_id = body.thread_id or uuid.uuid4().hex
         try:
             events = chat.send(thread_id, message, customer)
-            first = next(events)  # surface ownership errors before the response starts
+            first = next(events)  # surface ownership and busy errors before the response starts
         except ThreadNotFound:
             raise HTTPException(status_code=404, detail="Thread not found")
+        except ThreadBusy:
+            raise HTTPException(status_code=409, detail="This conversation is busy; try again in a moment")
         return respond(request, thread_id, _prepend(first, events))
 
-    @app.post("/v1/threads/{thread_id}/resume")
+    @app.post("/v1/threads/{thread_id}/resume", dependencies=[RateLimited])
     def resume(thread_id: str, body: ResumeRequest, request: Request, chat: ChatDep, customer: CustomerDep):
         _check_thread_id(thread_id)
         try:
@@ -140,6 +168,8 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
             raise HTTPException(status_code=404, detail="Thread not found")
         except NoPendingInterrupt:
             raise HTTPException(status_code=409, detail="This conversation is not waiting for input")
+        except ThreadBusy:
+            raise HTTPException(status_code=409, detail="This conversation is busy; try again in a moment")
         return respond(request, thread_id, _prepend(first, events))
 
     @app.get("/v1/threads/{thread_id}")
@@ -147,6 +177,13 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
         _check_thread_id(thread_id)
         try:
             return chat.get_thread(thread_id, customer)
+        except ThreadNotFound:
+            raise HTTPException(status_code=404, detail="Thread not found")
+
+    @app.post("/v1/feedback")
+    def feedback(body: FeedbackRequest, chat: ChatDep, customer: CustomerDep):
+        try:
+            return chat.record_feedback(body.thread_id, customer, body.rating, body.comment)
         except ThreadNotFound:
             raise HTTPException(status_code=404, detail="Thread not found")
 

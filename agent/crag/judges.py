@@ -59,15 +59,13 @@ class Judges(Protocol):
 
 
 class LLMJudges:
-    def __init__(self, spec: str, model=None):
-        from rag.models import build_chat_model, structured_output_method
+    def __init__(self, spec: str, model=None, fallback_spec: str | None = None):
+        from rag.models import build_chat_model, structured_model
 
         model = model if model is not None else build_chat_model(spec)
-        method = structured_output_method(spec)
-        kwargs = {"method": method} if method else {}
-        self._plan = model.with_structured_output(QueryPlan, **kwargs)
-        self._grade = model.with_structured_output(Grades, **kwargs)
-        self._check = model.with_structured_output(Groundedness, **kwargs)
+        self._plan = structured_model(spec, QueryPlan, fallback_spec, model=model)
+        self._grade = structured_model(spec, Grades, fallback_spec, model=model)
+        self._check = structured_model(spec, Groundedness, fallback_spec, model=model)
 
     def plan(self, question: str, history: Sequence[str], feedback: str | None = None) -> QueryPlan:
         parts = []

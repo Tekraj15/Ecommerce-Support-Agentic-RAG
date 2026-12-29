@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–2 implemented on `feat/conversation-layer` |
+| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–2 implemented; Phase 3 in progress on `feat/conversation-layer` |
 | **Date** | 2026-12-29 |
 | **Scope** | The conversation layer of *E-commerce Support Agentic RAG* (`rasa/`, `frontend/`, `rag/agents/`) and where it touches `api/` |
 | **Out of scope** | Changing business API behaviour, re-indexing the vector store, choosing a production cloud (listed as open decisions) |
@@ -765,6 +765,8 @@ See `evals/baselines/phase0.md`.
 **Phase 1 status:** item 10 is fixed (new Dockerfiles; compose file rewritten, with Rasa behind an opt-in profile). See `evals/baselines/phase1.md`.
 
 **Phase 2 status:** item 5 is fixed by the corrective-RAG pipeline (graded relevance and a groundedness check replace mean similarity; retries happen only when retrieval misses). See `evals/baselines/phase2.md`.
+
+**Phase 3 status:** item 13 is fixed (`config.py` has no default secrets; production fails fast). See `evals/baselines/phase3.md`.
 
 | # | Location | Issue | Impact | Plan |
 |---|---|---|---|---|

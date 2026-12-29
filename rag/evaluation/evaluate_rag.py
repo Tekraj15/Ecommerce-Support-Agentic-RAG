@@ -183,6 +183,24 @@ def ragas_metrics(results: list[dict[str, Any]], judge_model: str) -> dict[str, 
             for col in frame.columns if col not in inputs and frame[col].dtype.kind in "fi"}
 
 
+GATE_FAITHFULNESS = 0.85
+GATE_TOOL_ACCURACY = 0.95
+
+
+def gate_failures(summary: dict[str, Any]) -> list[str]:
+    """Plan §9 gates: no errors; Ragas faithfulness >= 0.85 when measured; tool-set accuracy >= 0.95
+    for the end-to-end agent pipeline."""
+    m, failures = summary["metrics"], []
+    if m.get("error_rate"):
+        failures.append(f"error_rate {m['error_rate']} > 0")
+    faithfulness = m.get("ragas_faithfulness")
+    if faithfulness is not None and faithfulness < GATE_FAITHFULNESS:
+        failures.append(f"faithfulness {faithfulness} < {GATE_FAITHFULNESS}")
+    if summary.get("pipeline") == "agent" and (m.get("tool_set_accuracy") or 0) < GATE_TOOL_ACCURACY:
+        failures.append(f"tool_set_accuracy {m.get('tool_set_accuracy')} < {GATE_TOOL_ACCURACY}")
+    return failures
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-zA-Z0-9.\-]+", "_", text).strip("_")[:60]
 
@@ -277,6 +295,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--results-dir", default=DEFAULT_RESULTS_DIR)
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--pipeline", choices=["legacy", "corrective", "agent"], default="legacy")
+    parser.add_argument("--gate", action="store_true", help="exit 1 if a plan §9 gate fails")
     args = parser.parse_args(argv)
 
     load_dotenv()
@@ -300,6 +319,10 @@ def main(argv: list[str] | None = None) -> int:
     for key, value in summary["metrics"].items():
         print(f"  {key:22} {value if value is not None else 'n/a'}")
     print(f"results: {summary['results_path']}")
+    if args.gate:
+        failures = gate_failures(summary)
+        print("gate: " + ("PASS" if not failures else "FAIL (" + "; ".join(failures) + ")"))
+        return 1 if failures else 0
     return 0
 
 

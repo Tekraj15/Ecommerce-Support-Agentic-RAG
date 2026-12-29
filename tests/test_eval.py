@@ -116,6 +116,15 @@ class TestEvalMetrics(unittest.TestCase):
         self.assertEqual(m["tool_precision"], 0.5)
         self.assertEqual(m["tool_recall"], 1.0)
 
+    def test_gate_rules(self):
+        from rag.evaluation.evaluate_rag import gate_failures
+
+        ok = {"pipeline": "agent", "metrics": {"error_rate": 0.0, "tool_set_accuracy": 0.96, "ragas_faithfulness": 0.9}}
+        self.assertEqual(gate_failures(ok), [])
+        self.assertTrue(gate_failures({**ok, "metrics": {**ok["metrics"], "ragas_faithfulness": 0.8}}))
+        self.assertTrue(gate_failures({**ok, "metrics": {**ok["metrics"], "tool_set_accuracy": 0.9}}))
+        self.assertEqual(gate_failures({"pipeline": "corrective", "metrics": {"error_rate": 0.0}}), [])
+
     def test_offline_harness_end_to_end(self):
         with tempfile.TemporaryDirectory() as out:
             summary = run_eval(offline=True, limit=5, results_dir=out, quiet=True)

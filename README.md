@@ -96,6 +96,12 @@ asked for a detail (an order number, say), the next message on the same thread a
   explicit confirmation, idempotent creation, confirmation email), policy questions through the
   corrective-RAG pipeline (`agent/crag/`), and handoff to a person with a ticket. Nothing that changes
   data happens without the customer's explicit yes.
+- **Safety:** prompt-injection attempts are refused before any model or tool sees them, and passages
+  carrying planted instructions are dropped before answering. Every reply passes an output guard that
+  removes other people's data, unknown links and echoes of internal prompts. Personal data is masked
+  in traces and logs.
+- **Operations:** rate limiting (429), one run per conversation at a time (409), model fallbacks
+  (`*_FALLBACK_MODEL`), Langfuse tracing (`LANGFUSE_*`), and `POST /v1/feedback`.
 - **Offline:** `ROUTER_MODEL=keyword` and `AGENT_KNOWLEDGE_BACKEND=offline` run without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
   conversations across restarts; without it they live in memory.
 - **UI:** `cd frontend && CHAT_BACKEND=agent streamlit run streamlit_app.py` (UI deps in `frontend/requirements.txt`).
@@ -111,6 +117,10 @@ asked for a detail (an order number, say), the next message on the same thread a
   fails if the two drift apart.
 - Simulated customers (returns gate, pass^k, unsafe actions): `python -m evals.sims.run` (offline) or with `--router <spec> --user-model <spec> --k 4 --gate`.
 - RAG harness pipelines: `--pipeline legacy|corrective|agent` (agent = the whole bot end to end).
+- Safety set (injection, exfiltration, tool abuse): `python -m evals.safety.run --gate`.
+- Load test: `python -m evals.load.run --url http://localhost:8000 --users 20 --duration 60 --gate`.
+- CI (`.github/workflows/ci.yml`) runs the tests, offline gates, lint, and a compose build-and-boot on
+  every push. `live-evals.yml` runs the live gates manually, using repository secrets.
 - Baseline status and findings: [Phase 0](evals/baselines/phase0.md), [Phase 1](evals/baselines/phase1.md), [Phase 2](evals/baselines/phase2.md). The router gate is judged on the held-out split: `python -m evals.router.router_eval --models <spec> --split heldout --gate`.
 
 ## Roadmap/Milestones

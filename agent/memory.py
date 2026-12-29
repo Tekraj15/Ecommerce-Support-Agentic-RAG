@@ -82,9 +82,11 @@ def recent_issues(store, email: str, limit: int = 5) -> list[dict[str, Any]]:
 
 def record_kb_gap(store, question: str) -> None:
     """Log a question the knowledge base could not answer, for KB maintenance.
-    Stores the question text (truncated); Phase 3 adds PII masking."""
+    Stores the question with personal data masked, truncated."""
     try:
         key = hashlib.sha256(question.strip().lower().encode("utf-8")).hexdigest()[:24]
-        store.put(("analytics", "kb_gaps"), key, {"question": question.strip()[:300], "at": now()})
+        from agent.safety import mask_pii
+
+        store.put(("analytics", "kb_gaps"), key, {"question": mask_pii(question.strip())[:300], "at": now()})
     except Exception:
         logger.exception("Could not record a knowledge-base gap")

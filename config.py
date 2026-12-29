@@ -1,14 +1,23 @@
 import os
 from dotenv import load_dotenv
-import redis
 from datetime import timedelta
 
 load_dotenv()
 
 class Config:
     # Flask Configuration
-    SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-secret-key")
-    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "super-secret-jwt-key")
+    # No defaults: a hard-coded secret in source control is a secret everyone has.
+    SECRET_KEY = os.getenv("FLASK_SECRET_KEY")
+    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+    REQUIRED_SECRETS = ("SECRET_KEY", "JWT_SECRET_KEY")
+
+    @classmethod
+    def validate(cls):
+        """Fail fast when a required secret is missing (called for production)."""
+        missing = [name for name in cls.REQUIRED_SECRETS if not getattr(cls, name)]
+        if missing:
+            raise RuntimeError(f"Missing required secrets: {', '.join(missing)} (set them in the environment)")
+        return cls
     DEBUG = os.getenv("FLASK_DEBUG", "false").lower() == "true"
     
     # PostgreSQL Database Configuration
@@ -61,6 +70,8 @@ class Config:
 
 class RedisSessionManager:
     def __init__(self):
+        import redis  # legacy Rasa-era session store; the agent uses LangGraph checkpoints instead
+
         self.redis = redis.Redis(
             host=Config.REDIS_HOST,
             port=Config.REDIS_PORT,

@@ -16,7 +16,7 @@ import logging
 from typing import Any, Sequence, TypedDict
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware, ToolCallLimitMiddleware
+from langchain.agents.middleware import ModelCallLimitMiddleware, ModelFallbackMiddleware, ToolCallLimitMiddleware
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from langgraph.graph import END, START, StateGraph
@@ -49,14 +49,15 @@ class CragState(TypedDict, total=False):
 
 class CorrectiveRAG:
     def __init__(self, retriever: HybridRetriever, judges: Judges, answer_model: Any,
-                 tools: Sequence[Any] = (), max_attempts: int = 3, top_k: int = 5):
+                 tools: Sequence[Any] = (), max_attempts: int = 3, top_k: int = 5, fallback_model: Any = None):
         self.retriever = retriever
         self.judges = judges
         self.max_attempts = max_attempts
         self.top_k = top_k
         self.answer_agent = create_agent(
             answer_model, tools=list(tools), system_prompt=ANSWER_PROMPT,
-            middleware=[ToolCallLimitMiddleware(run_limit=2), ModelCallLimitMiddleware(run_limit=3)],
+            middleware=[ToolCallLimitMiddleware(run_limit=2), ModelCallLimitMiddleware(run_limit=3),
+                        *([ModelFallbackMiddleware(fallback_model)] if fallback_model is not None else [])],
         )
         self.graph = self._build()
 
@@ -83,8 +84,18 @@ class CorrectiveRAG:
                 "attempts": state.get("attempts", 0) + 1}
 
     def _retrieve(self, state: CragState) -> dict:
+        from agent.safety import detect_injection
+
         docs = self.retriever.retrieve(state["search_query"], top_k=self.top_k, use_hyde=state.get("use_hyde", False))
-        return {"docs": docs}
+        clean = []
+        for doc in docs:  # retrieved text is data: drop passages that try to instruct the model
+            attack = detect_injection(doc["text"])
+            if attack:
+                logger.warning("Dropped a retrieved passage (%s) from %s", attack,
+                               (doc.get("metadata") or {}).get("source", "unknown"))
+            else:
+                clean.append(doc)
+        return {"docs": clean}
 
     def _grade(self, state: CragState) -> dict:
         docs = state.get("docs", [])
@@ -172,7 +183,8 @@ def missing_crag_config() -> list[str]:
 
     s = get_settings()
     missing = {k for k in ("PINECONE_API_KEY", "OPENAI_API_KEY") if not os.getenv(k)}
-    missing |= {env for env in (missing_env_for(spec) for spec in (s.generator, s.grader, s.hyde)) if env}
+    specs = [s.generator, s.grader, s.hyde, *filter(None, (s.generator_fallback, s.grader_fallback))]
+    missing |= {env for env in (missing_env_for(spec) for spec in specs) if env}
     return sorted(missing)
 
 
@@ -191,8 +203,10 @@ def build_corrective_rag(business, kb_dir: str = "data/kb", index_name: str | No
         PineconeVectorStore(index_name=index_name, embedder=embedder), embedder, build_chunks(kb_dir),
         hyde_fn=lambda q: hyde_model.invoke(HYDE_PROMPT.format(query=q)).text,
     )
-    return CorrectiveRAG(retriever, LLMJudges(s.grader), build_chat_model(s.generator, **generation_kwargs()),
-                         tools=[stock_tool(business)])
+    fallback = build_chat_model(s.generator_fallback, **generation_kwargs()) if s.generator_fallback else None
+    return CorrectiveRAG(retriever, LLMJudges(s.grader, fallback_spec=s.grader_fallback),
+                         build_chat_model(s.generator, **generation_kwargs()), tools=[stock_tool(business)],
+                         fallback_model=fallback)
 
 
 def build_offline_corrective_rag(business, kb_dir: str = "data/kb") -> CorrectiveRAG:
