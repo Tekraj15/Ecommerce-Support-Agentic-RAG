@@ -69,24 +69,44 @@ jobs:
       - run: ruff check --select F,E9,B006,B008 --target-version py311 rag api/app api/wsgi.py agent evals tests frontend config.py
 
   compose-smoke:
-    # Builds every image and boots the stack keyless (keyword router, offline knowledge).
+    # Builds every image and boots the stack keyless (keyword router, offline knowledge) in JWT mode,
+    # with the observability profile (Prometheus, Grafana).
     runs-on: ubuntu-latest
     env:
       ROUTER_MODEL: keyword
       AGENT_KNOWLEDGE_BACKEND: offline
+      AGENT_AUTH_MODE: jwt
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose config --quiet
-      - run: docker compose up --build --detach --wait --wait-timeout 300
-      - name: Conversation through the running stack
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install PyJWT
+      - name: Generate a throwaway JWT secret for this run
+        run: echo "AGENT_JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+      - run: docker compose --profile observability config --quiet
+      - name: Check the Prometheus config and alert rules
         run: |
+          docker run --rm --entrypoint promtool -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.17.0 check config /etc/prometheus/prometheus.yml
+      - run: docker compose --profile observability up --build --detach --wait --wait-timeout 300
+      - name: Conversation through the running stack (JWT)
+        run: |
+          token=$(python -c "import jwt, os, time; print(jwt.encode({'sub': 'alice@example.com', 'exp': int(time.time()) + 300}, os.environ['AGENT_JWT_SECRET'], 'HS256'))")
           curl -fsS http://localhost:8000/health
-          reply=$(curl -fsS -X POST http://localhost:8000/v1/chat -H 'Content-Type: application/json' \
-            -H 'X-Customer-Email: alice@example.com' -d '{"message":"where is ORD-1001?"}')
-          echo "$reply"
-          echo "$reply" | grep -q "ORD-1001 has shipped"
+          chat() { curl -sS -X POST http://localhost:8000/v1/chat -H 'Content-Type: application/json' "$@" -d '{"message":"where is ORD-1001?"}'; }
+          chat -H "Authorization: Bearer $token" | tee /dev/stderr | grep -q "ORD-1001 has shipped"
+          chat | grep -q "Please sign in"
+          test "$(chat -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer not-a-token')" = 401
           curl -fsS http://localhost:8501/_stcore/health
+      - name: Metrics, Prometheus and Grafana
+        run: |
+          curl -fsS http://localhost:8000/metrics | grep -q 'agent_turns_total{outcome="ok"}'
+          for i in $(seq 1 24); do curl -fsS http://localhost:9090/api/v1/targets | grep -q '"health":"up"' && break; sleep 5; done
+          curl -fsS http://localhost:9090/api/v1/targets | grep -q '"health":"up"'
+          curl -fsS http://localhost:9090/api/v1/rules | grep -q AgentErrorRateHigh
+          curl -fsS -u admin:admin 'http://localhost:3000/api/search?query=Support%20agent' | grep -q '"uid":"support-agent"'
       - if: failure()
-        run: docker compose logs --no-color
+        run: docker compose --profile observability logs --no-color
       - if: always()
-        run: docker compose down --volumes
+        run: docker compose --profile observability down --volumes

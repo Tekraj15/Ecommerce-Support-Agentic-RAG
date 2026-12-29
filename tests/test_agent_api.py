@@ -127,9 +127,11 @@ class TestStartupConfiguration(unittest.TestCase):
         with self.assertRaisesRegex(ConfigurationError, "AGENT_AUTH_MODE is not set"):
             build_service(AgentSettings(_env_file=None))
 
-    def test_jwt_is_not_available_yet(self):
-        with self.assertRaisesRegex(ConfigurationError, "Phase 3"):
+    def test_jwt_mode_needs_a_strong_secret(self):
+        with self.assertRaisesRegex(ConfigurationError, "at least 32 bytes"):
             build_service(AgentSettings(auth_mode="jwt", _env_file=None))
+        with self.assertRaisesRegex(ConfigurationError, "at least 32 bytes"):
+            build_service(AgentSettings(auth_mode="jwt", jwt_secret="short", _env_file=None))
 
     def test_router_model_needs_its_key(self):
         with mock.patch.dict(os.environ, {}, clear=True):

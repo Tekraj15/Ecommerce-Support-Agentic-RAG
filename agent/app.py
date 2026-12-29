@@ -5,6 +5,7 @@ Agent service HTTP API.
     POST /v1/threads/{thread_id}/resume {"value": ...}   structured answer to a pending interrupt
     GET  /v1/threads/{thread_id}        history and pending interrupt
     POST /v1/feedback                   {"thread_id", "rating": "up"|"down", "comment": optional}
+    GET  /metrics                       Prometheus metrics (keep it on the internal network)
     GET  /health
 
 Chat and resume are rate limited per customer (or client IP when anonymous): 429 with Retry-After.
@@ -26,7 +27,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Any, Iterator, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from agent.ratelimit import SlidingWindowLimiter
@@ -59,8 +60,29 @@ def chat_service(request: Request) -> ChatService:
 
 
 def current_customer(request: Request) -> str | None:
-    """The only place identity is resolved. Dev mode trusts X-Customer-Email; JWT replaces it in Phase 3."""
-    if request.app.state.settings.auth_mode != "dev":
+    """The only place identity is resolved.
+
+    jwt: `Authorization: Bearer <token>` (agent/auth.py). No token = anonymous; a bad token = 401.
+    dev: the X-Customer-Email header (spoofable; development only).
+    """
+    settings = request.app.state.settings
+    if settings.auth_mode == "jwt":
+        from agent.auth import InvalidToken, verify_token
+
+        header = request.headers.get("Authorization", "")
+        if not header:
+            return None
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise HTTPException(status_code=401, detail="Use Authorization: Bearer <token>",
+                                headers={"WWW-Authenticate": "Bearer"})
+        try:
+            return verify_token(token.strip(), settings.jwt_secret.get_secret_value() if settings.jwt_secret else "",
+                                settings.jwt_issuer, settings.jwt_audience, settings.jwt_leeway_s)
+        except InvalidToken:
+            raise HTTPException(status_code=401, detail="Invalid or expired token",
+                                headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
+    if settings.auth_mode != "dev":
         return None
     raw = request.headers.get("X-Customer-Email")
     if raw is None or not raw.strip():
@@ -112,6 +134,19 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
 
     app = FastAPI(title="E-commerce Support Agent", version="0.1.0", lifespan=lifespan)
 
+    @app.middleware("http")
+    async def record_http(request: Request, call_next):
+        import time
+
+        started = time.perf_counter()
+        response = await call_next(request)
+        route = request.scope.get("route")
+        path = getattr(route, "path", "unmatched")  # the template, e.g. /v1/threads/{thread_id}
+        chat = getattr(request.app.state, "chat", None)
+        if chat is not None:
+            chat.metrics.http(request.method, path, response.status_code, time.perf_counter() - started)
+        return response
+
     def respond(request: Request, thread_id: str, events: Iterator[dict[str, Any]]):
         if "text/event-stream" in request.headers.get("accept", ""):
             def sse() -> Iterator[str]:
@@ -134,6 +169,14 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
         if error:
             body["error"] = error["message"]
         return JSONResponse(body, status_code=500 if error else 200)
+
+    @app.get("/metrics")
+    def metrics(request: Request):
+        exporter = getattr(request.app.state.chat.metrics, "exposition", None)
+        if not request.app.state.settings.metrics_enabled or exporter is None:
+            raise HTTPException(status_code=404, detail="Metrics are disabled")
+        body, content_type = exporter()
+        return Response(body, media_type=content_type)
 
     @app.get("/health")
     def health(request: Request):

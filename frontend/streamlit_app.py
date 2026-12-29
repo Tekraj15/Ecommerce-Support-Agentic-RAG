@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import uuid
 
 import requests
@@ -10,6 +11,7 @@ FLASK_API_BASE_URL = os.getenv("FLASK_API_URL", "http://localhost:5000/api").rst
 RASA_ENDPOINT = os.getenv("RASA_ENDPOINT", "http://localhost:5005/webhooks/rest/webhook")
 AGENT_API_URL = os.getenv("AGENT_API_URL", "http://localhost:8000").rstrip("/")
 CHAT_BACKEND = os.getenv("CHAT_BACKEND", "rasa").lower()  # "rasa" until the Phase 4 cutover, or "agent"
+AUTH_MODE = os.getenv("AGENT_AUTH_MODE", "dev").lower()    # must match the agent: "dev" or "jwt"
 TIMEOUT_S = 30
 
 # Mock customers from api/utils/mock_data.py. Dev-mode identity only (AGENT_AUTH_MODE=dev).
@@ -56,7 +58,7 @@ with st.sidebar:
     )
 
     st.markdown("---")
-    label = st.selectbox("Signed in as (dev only)", list(DEV_CUSTOMERS), index=1)
+    label = st.selectbox("Signed in as (demo customers)", list(DEV_CUSTOMERS), index=1)
     customer = DEV_CUSTOMERS[label]
     if customer != st.session_state.customer:
         # Conversations belong to one customer: switching identity starts a new one.
@@ -76,7 +78,28 @@ with st.sidebar:
     st.markdown("📧 Email: contact@ecom.ai")
 
 
+def agent_identity_headers() -> dict:
+    """How the agent learns who the customer is. In jwt mode this demo UI acts as the store's sign-in
+    system: it signs a short-lived token server-side (the secret never reaches the browser)."""
+    customer = st.session_state.customer
+    if not customer:
+        return {}
+    if AUTH_MODE == "jwt":
+        import jwt
+
+        now = int(time.time())
+        claims = {"sub": customer, "iat": now, "exp": now + 900}
+        if os.getenv("AGENT_JWT_ISSUER"):
+            claims["iss"] = os.environ["AGENT_JWT_ISSUER"]
+        if os.getenv("AGENT_JWT_AUDIENCE"):
+            claims["aud"] = os.environ["AGENT_JWT_AUDIENCE"]
+        token = jwt.encode(claims, os.environ["AGENT_JWT_SECRET"], algorithm="HS256")
+        return {"Authorization": f"Bearer {token}"}
+    return {"X-Customer-Email": customer}
+
+
 def identity_headers() -> dict:
+    """The business API (an internal service) trusts the customer header from its callers."""
     return {"X-Customer-Email": st.session_state.customer} if st.session_state.customer else {}
 
 
@@ -108,7 +131,7 @@ def ask_agent(message: str) -> str:
     if st.session_state.thread_id:
         body["thread_id"] = st.session_state.thread_id
     return _agent_reply(handle_api_call(f"{AGENT_API_URL}/v1/chat", method="POST", params=body,
-                                        headers=identity_headers()))
+                                        headers=agent_identity_headers()))
 
 
 def choose_option(option: dict) -> str:
@@ -117,7 +140,7 @@ def choose_option(option: dict) -> str:
     if isinstance(value, dict):
         value = {**value, "label": option["label"]}  # the label is what the history shows
     return _agent_reply(handle_api_call(f"{AGENT_API_URL}/v1/threads/{st.session_state.thread_id}/resume",
-                                        method="POST", params={"value": value}, headers=identity_headers()))
+                                        method="POST", params={"value": value}, headers=agent_identity_headers()))
 
 
 def ask_rasa(message: str) -> str:

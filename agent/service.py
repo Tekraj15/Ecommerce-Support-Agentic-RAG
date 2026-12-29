@@ -184,10 +184,15 @@ def build_service(settings: AgentSettings):
     """Production wiring. Returns (service, close)."""
     if settings.auth_mode is None:
         raise ConfigurationError(
-            "AGENT_AUTH_MODE is not set. Use AGENT_AUTH_MODE=dev for local development (customers are "
-            "identified by a spoofable X-Customer-Email header). JWT auth arrives in Phase 3.")
+            "AGENT_AUTH_MODE is not set. Use AGENT_AUTH_MODE=jwt (bearer tokens signed with AGENT_JWT_SECRET), "
+            "or dev for local development (customers identified by a spoofable X-Customer-Email header).")
     if settings.auth_mode == "jwt":
-        raise ConfigurationError("AGENT_AUTH_MODE=jwt is not implemented yet (Phase 3). Use dev for now.")
+        from agent.auth import check_secret
+
+        try:
+            check_secret(settings.jwt_secret.get_secret_value() if settings.jwt_secret else None)
+        except ValueError as exc:
+            raise ConfigurationError(str(exc)) from exc
 
     from agent.business_api import BusinessAPI
     from agent.graph.builder import build_graph
@@ -206,12 +211,12 @@ def build_service(settings: AgentSettings):
     business = BusinessAPI(settings.business_api_url, timeout=settings.business_api_timeout_s)
     knowledge = RAGKnowledge() if settings.knowledge_backend == "legacy" else \
         CorrectiveKnowledge(business, settings.kb_dir, offline=settings.knowledge_backend == "offline")
-    from agent.metrics import NoMetrics
+    from agent.metrics import NoMetrics, PrometheusMetrics
     from agent.observability import build_tracing
     from agent.safety import OutputGuard
 
     persistence = open_persistence(settings.database_url)
-    metrics = NoMetrics()
+    metrics = PrometheusMetrics() if settings.metrics_enabled else NoMetrics()
     tracing = build_tracing()
     deps = AgentDeps(router=router, business=business, knowledge=knowledge, settings=settings,
                      guard=OutputGuard.default(settings.kb_dir), metrics=metrics)

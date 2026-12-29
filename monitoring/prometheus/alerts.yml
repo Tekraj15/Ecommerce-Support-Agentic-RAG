@@ -1,0 +1,33 @@
+# Alert rules from the plan's targets (N7) and the guardrail design. Add an Alertmanager to route them.
+groups:
+  - name: support-agent
+    rules:
+      - alert: AgentErrorRateHigh
+        expr: sum(rate(agent_turns_total{outcome="error"}[5m])) / clamp_min(sum(rate(agent_turns_total[5m])), 1e-9) > 0.02
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: More than 2% of conversation turns are failing.
+      - alert: AgentTransactionalTurnsSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(agent_turn_duration_seconds_bucket{route_class="transactional"}[10m]))) > 3
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: Order, stock and return turns are slower than the 3 s p95 target.
+      - alert: AgentKnowledgeTurnsSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(agent_turn_duration_seconds_bucket{route_class="knowledge"}[10m]))) > 8
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: Knowledge turns are slower than the 8 s p95 target.
+      - alert: AgentGuardrailSpike
+        expr: sum(increase(agent_guardrail_events_total{kind=~"input:.*"}[15m])) > 20
+        labels: {severity: ticket}
+        annotations:
+          summary: Many messages blocked as prompt injection in 15 minutes; possible probing.
+      - alert: AgentDown
+        expr: up{job="agent"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: Prometheus cannot scrape the agent service.

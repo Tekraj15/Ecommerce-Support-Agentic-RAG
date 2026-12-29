@@ -29,6 +29,10 @@ httpx>=0.29,<1.0
 # === OBSERVABILITY (decision D3: Langfuse, OpenTelemetry-based) ===
 langfuse>=5.4,<6.0
 opentelemetry-sdk>=1.45,<2.0
+prometheus-client>=0.27,<1.0      # GET /metrics (ShipNod decision)
+
+# === AUTH (ShipNod decision: PyJWT, HS256 shared secret) ===
+PyJWT>=2.10,<3.0
 
 # === EMBEDDINGS & VECTOR DB ===
 pinecone>=11,<12          # formerly published as pinecone-client

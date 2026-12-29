@@ -1,6 +1,7 @@
 # Local stack (decision D7: Docker Compose for now). Keys come from .env (see .env.example).
 #
 #   docker compose up --build          agent stack: postgres, redis, flask-api, agent-api, streamlit
+#   docker compose --profile observability up   also Prometheus (:9090) and Grafana (:3000)
 #   docker compose --profile rasa up   also the legacy Rasa services (removed in Phase 4)
 #
 # Without API keys, set ROUTER_MODEL=keyword and AGENT_KNOWLEDGE_BACKEND=offline in .env (development only).
@@ -66,7 +67,10 @@ services:
     environment:
       - AGENT_DATABASE_URL=postgresql://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/agent
       - AGENT_BUSINESS_API_URL=http://flask-api:5000/api
-      - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}   # dev = X-Customer-Email header; JWT arrives in Phase 3
+      - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}   # jwt = bearer tokens (AGENT_JWT_SECRET); dev = X-Customer-Email header
+      - AGENT_JWT_SECRET=${AGENT_JWT_SECRET:-}
+      - AGENT_JWT_ISSUER=${AGENT_JWT_ISSUER:-}
+      - AGENT_JWT_AUDIENCE=${AGENT_JWT_AUDIENCE:-}
       - ROUTER_MODEL=${ROUTER_MODEL:-openai:gpt-5.4-mini}
       - AGENT_KNOWLEDGE_BACKEND=${AGENT_KNOWLEDGE_BACKEND:-corrective}
       - GENERATOR_MODEL=${GENERATOR_MODEL:-deepseek-compat:deepseek-flash}
@@ -115,6 +119,10 @@ services:
       - "8501:8501"
     environment:
       - CHAT_BACKEND=${CHAT_BACKEND:-agent}
+      - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}
+      - AGENT_JWT_SECRET=${AGENT_JWT_SECRET:-}   # the demo UI signs tokens server-side in jwt mode
+      - AGENT_JWT_ISSUER=${AGENT_JWT_ISSUER:-}
+      - AGENT_JWT_AUDIENCE=${AGENT_JWT_AUDIENCE:-}
       - AGENT_API_URL=http://agent-api:8000
       - FLASK_API_URL=http://flask-api:5000/api
       - RASA_ENDPOINT=http://rasa:5005/webhooks/rest/webhook
@@ -165,22 +173,48 @@ services:
       - flask-api
 
   # ==============================
-  # Monitoring (Prometheus + Grafana): Phase 3
+  # OBSERVABILITY (opt-in): docker compose --profile observability up
   # ==============================
-  # prometheus:
-  #   image: prom/prometheus
-  #   ports:
-  #     - "9090:9090"
-  #   volumes:
-  #     - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.17.0
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      agent-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
-  # grafana:
-  #   image: grafana/grafana
-  #   ports:
-  #     - "3000:3000"
-  #   depends_on:
-  #     - prometheus
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:13.0.16
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}   # local development default
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   redis_data:
   pg_data:
+  grafana_data:

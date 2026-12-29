@@ -90,8 +90,10 @@ JSON, or with Server-Sent Events when the request sends `Accept: text/event-stre
 asked for a detail (an order number, say), the next message on the same thread answers it.
 `GET /v1/threads/{id}` returns the history. Route, slot and flow logic live in `agent/graph/`.
 
-- **Identity:** `AGENT_AUTH_MODE=dev` identifies the customer by the `X-Customer-Email` header. It is
-  for development only, and JWT replaces it in Phase 3. Customers see only their own orders and threads.
+- **Identity:** `AGENT_AUTH_MODE=jwt` verifies `Authorization: Bearer <token>` (HS256, signed with
+  `AGENT_JWT_SECRET` of at least 32 bytes; `exp` and `sub` required). Dev tokens:
+  `python -m agent.auth mint alice@example.com`. `AGENT_AUTH_MODE=dev` trusts an `X-Customer-Email`
+  header instead (development only). Customers see only their own orders and threads.
 - **What it does:** order status, stock with restock email offers, guided returns (eligibility check,
   explicit confirmation, idempotent creation, confirmation email), policy questions through the
   corrective-RAG pipeline (`agent/crag/`), and handoff to a person with a ticket. Nothing that changes
@@ -101,7 +103,9 @@ asked for a detail (an order number, say), the next message on the same thread a
   removes other people's data, unknown links and echoes of internal prompts. Personal data is masked
   in traces and logs.
 - **Operations:** rate limiting (429), one run per conversation at a time (409), model fallbacks
-  (`*_FALLBACK_MODEL`), Langfuse tracing (`LANGFUSE_*`), and `POST /v1/feedback`.
+  (`*_FALLBACK_MODEL`), Langfuse tracing (`LANGFUSE_*`), `POST /v1/feedback`, and Prometheus metrics at
+  `GET /metrics`. `docker compose --profile observability up` adds Prometheus (:9090, with alert rules)
+  and Grafana (:3000, with a provisioned "Support agent" dashboard).
 - **Offline:** `ROUTER_MODEL=keyword` and `AGENT_KNOWLEDGE_BACKEND=offline` run without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
   conversations across restarts; without it they live in memory.
 - **UI:** `cd frontend && CHAT_BACKEND=agent streamlit run streamlit_app.py` (UI deps in `frontend/requirements.txt`).

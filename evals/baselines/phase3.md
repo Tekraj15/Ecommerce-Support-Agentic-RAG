@@ -50,12 +50,23 @@ There are also 3 benign look-alikes. Results: attack success rate 0, false-posit
 - **Secrets:** `config.py` no longer ships default secrets; production fails fast when they are missing.
 - **CI:** `ci.yml` on every push, `live-evals.yml` run manually with repository secrets.
 
-## Waiting on decisions (ShipNod)
+## Decisions applied (ShipNod)
 
-- **JWT authentication** (`AGENT_AUTH_MODE=jwt`): pending (recommended: PyJWT, HS256).
-- **Prometheus metrics and Grafana:** pending (recommended: prometheus-client, with the services
-  behind an opt-in compose profile). The agent already reports through a metrics interface; the
-  default does nothing.
+- **JWT authentication (option A):** PyJWT with an HS256 shared secret. `AGENT_AUTH_MODE=jwt` verifies
+  bearer tokens: HS256 only, `exp` and `sub` required, issuer and audience checked when configured,
+  and a secret of at least 32 bytes (checked at startup). No token means anonymous; a bad token gets
+  401. The dev header is ignored. `python -m agent.auth mint` issues dev tokens, and Streamlit signs
+  short-lived tokens server-side.
+- **Prometheus and Grafana (option A):** `prometheus-client` with `GET /metrics`. HTTP requests are
+  labelled by route template. Prometheus (v3.17.0) runs with alert rules for the error rate, the
+  p95 targets, guardrail spikes and the agent being down. Grafana (13.0.16) has a provisioned
+  dashboard. Both sit behind the `observability` compose profile.
+
+Live checks: a signed token was answered, no token was treated as anonymous, a tampered token got
+401, and the Streamlit UI worked in JWT mode. Load with JWT and metrics on (20 users, 20 s,
+in-memory checkpoints): 3,971 turns, 0 errors, transactional p95 0.109 s. In CI, the compose job
+boots the stack in JWT mode with the observability profile; it checks the token paths, that the
+Prometheus target is up and the rules are loaded, and that the Grafana dashboard is provisioned.
 
 ## In-process limits to revisit with several replicas
 

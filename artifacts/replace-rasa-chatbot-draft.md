@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–2 implemented; Phase 3 in progress on `feat/conversation-layer` |
+| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–3 implemented on `feat/conversation-layer` |
 | **Date** | 2026-12-29 |
 | **Scope** | The conversation layer of *E-commerce Support Agentic RAG* (`rasa/`, `frontend/`, `rag/agents/`) and where it touches `api/` |
 | **Out of scope** | Changing business API behaviour, re-indexing the vector store, choosing a production cloud (listed as open decisions) |
@@ -712,6 +712,7 @@ Under `.shipnod/policy.yaml`, each new dependency needs approval before it is ad
 - **D3:** Langfuse, probably self-hosted later.
 - **D7:** Docker Compose for now.
 - **Customer identity (ShipNod decision, option B):** in Phase 1 an `X-Customer-Email` header is accepted only with `AGENT_AUTH_MODE=dev`. Ownership checks are enforced from Phase 1 (orders and threads). JWT arrives in Phase 3. The knowledge pipeline gets read-only, identity-free tools only.
+- **Phase 3 decisions (ShipNod):** JWT authentication with PyJWT and an HS256 shared secret (option A). Metrics with prometheus-client, plus Prometheus and Grafana behind an opt-in compose profile (option A).
 - **Phase 2 implementation choices:** the platform sends the return confirmation email itself (one less agent side effect). Business writes stay in the in-memory mock platform (no new business schema). BM25 is implemented in-house (no new dependency). Cohere rerank is deferred behind the existing hook. Long-term memory is keyed by a hash of the customer's email.
 - **Router taxonomy (refinement, Phase 0):** `out_of_scope` was added as its own route, so off-topic requests are measured separately from small talk.
 

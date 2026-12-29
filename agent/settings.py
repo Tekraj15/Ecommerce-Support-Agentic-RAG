@@ -8,15 +8,21 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class AgentSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="AGENT_", env_file=".env", extra="ignore")
 
-    # Required, no default: "dev" trusts the X-Customer-Email header (development only); "jwt" is Phase 3.
+    # Required, no default: "dev" trusts the X-Customer-Email header (development only); "jwt" verifies
+    # a bearer token (agent/auth.py).
     auth_mode: Literal["dev", "jwt"] | None = None
+    jwt_secret: SecretStr | None = None      # AGENT_JWT_SECRET, at least 32 bytes
+    jwt_issuer: str | None = None
+    jwt_audience: str | None = None
+    jwt_leeway_s: int = 30
+    metrics_enabled: bool = True             # GET /metrics (Prometheus)
 
     # Postgres URL for conversation checkpoints. Unset = in-memory (lost on restart; dev and tests only).
     database_url: str | None = None
