@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–3 implemented on `feat/conversation-layer` |
+| **Status** | Approved 2026-12-29 with the recommended options for the open decisions (see §12). Phases 0–4 implemented on `feat/conversation-layer` (Rasa removed; the legacy RAG pipeline is kept until the live comparison) |
 | **Date** | 2026-12-29 |
 | **Scope** | The conversation layer of *E-commerce Support Agentic RAG* (`rasa/`, `frontend/`, `rag/agents/`) and where it touches `api/` |
 | **Out of scope** | Changing business API behaviour, re-indexing the vector store, choosing a production cloud (listed as open decisions) |
@@ -712,6 +712,7 @@ Under `.shipnod/policy.yaml`, each new dependency needs approval before it is ad
 - **D3:** Langfuse, probably self-hosted later.
 - **D7:** Docker Compose for now.
 - **Customer identity (ShipNod decision, option B):** in Phase 1 an `X-Customer-Email` header is accepted only with `AGENT_AUTH_MODE=dev`. Ownership checks are enforced from Phase 1 (orders and threads). JWT arrives in Phase 3. The knowledge pipeline gets read-only, identity-free tools only.
+- **Phase 4 decision (ShipNod, option A):** remove Rasa only. Keep the legacy RAG pipeline until the corrective pipeline has been compared with it live.
 - **Phase 3 decisions (ShipNod):** JWT authentication with PyJWT and an HS256 shared secret (option A). Metrics with prometheus-client, plus Prometheus and Grafana behind an opt-in compose profile (option A).
 - **Phase 2 implementation choices:** the platform sends the return confirmation email itself (one less agent side effect). Business writes stay in the in-memory mock platform (no new business schema). BM25 is implemented in-house (no new dependency). Cohere rerank is deferred behind the existing hook. Long-term memory is keyed by a hash of the customer's email.
 - **Router taxonomy (refinement, Phase 0):** `out_of_scope` was added as its own route, so off-topic requests are measured separately from small talk.
@@ -768,6 +769,8 @@ See `evals/baselines/phase0.md`.
 **Phase 2 status:** item 5 is fixed by the corrective-RAG pipeline (graded relevance and a groundedness check replace mean similarity; retries happen only when retrieval misses). See `evals/baselines/phase2.md`.
 
 **Phase 3 status:** item 13 is fixed (`config.py` has no default secrets; production fails fast). See `evals/baselines/phase3.md`.
+
+**Phase 4 status:** items 8, 9, 11 and 12 are resolved by removal (Rasa and the Rasa-coupled files are gone). See `evals/baselines/phase4.md`.
 
 | # | Location | Issue | Impact | Plan |
 |---|---|---|---|---|

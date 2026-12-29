@@ -1,16 +1,13 @@
 import os
 import re
 import time
-import uuid
 
 import requests
 import streamlit as st
 
 # API configuration (environment variables; defaults suit a local run)
 FLASK_API_BASE_URL = os.getenv("FLASK_API_URL", "http://localhost:5000/api").rstrip("/")
-RASA_ENDPOINT = os.getenv("RASA_ENDPOINT", "http://localhost:5005/webhooks/rest/webhook")
 AGENT_API_URL = os.getenv("AGENT_API_URL", "http://localhost:8000").rstrip("/")
-CHAT_BACKEND = os.getenv("CHAT_BACKEND", "agent").lower()  # the LangGraph agent service (default)
 AUTH_MODE = os.getenv("AGENT_AUTH_MODE", "dev").lower()    # must match the agent: "dev" or "jwt"
 TIMEOUT_S = 30
 
@@ -66,7 +63,6 @@ with st.sidebar:
         st.session_state.thread_id = None
         st.session_state.chat_history = []
         st.session_state.pending_options = []
-    st.caption(f"Chat backend: **{CHAT_BACKEND}**")
     if st.button("New conversation"):
         st.session_state.thread_id = None
         st.session_state.chat_history = []
@@ -143,15 +139,6 @@ def choose_option(option: dict) -> str:
                                         method="POST", params={"value": value}, headers=agent_identity_headers()))
 
 
-def ask_rasa(message: str) -> str:
-    sender = st.session_state.thread_id or uuid.uuid4().hex
-    st.session_state.thread_id = sender
-    result = handle_api_call(RASA_ENDPOINT, method="POST", params={"sender": sender, "message": message})
-    if not result:
-        return "Sorry, I'm having trouble connecting to the service."
-    return "\n\n".join(m.get("text", "") for m in result if m.get("text")) or "I didn't understand that."
-
-
 if action == "AI Assistant Chat":
     st.subheader("💬 AI Support Assistant")
 
@@ -159,7 +146,7 @@ if action == "AI Assistant Chat":
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-    options = st.session_state.pending_options if CHAT_BACKEND == "agent" else []
+    options = st.session_state.pending_options
     if options:
         cols = st.columns(len(options))
         chosen = next((opt for i, opt in enumerate(options)
@@ -171,7 +158,7 @@ if action == "AI Assistant Chat":
 
     if prompt := st.chat_input("How can I help you today?"):
         st.session_state.chat_history.append({"role": "user", "content": prompt})
-        reply = ask_agent(prompt) if CHAT_BACKEND == "agent" else ask_rasa(prompt)
+        reply = ask_agent(prompt)
         st.session_state.chat_history.append({"role": "assistant", "content": reply})
         st.rerun()  # redraw so the reply and any offered choices (buttons) render from state
 

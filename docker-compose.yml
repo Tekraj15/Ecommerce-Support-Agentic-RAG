@@ -2,7 +2,6 @@
 #
 #   docker compose up --build          agent stack: postgres, redis, flask-api, agent-api, streamlit
 #   docker compose --profile observability up   also Prometheus (:9090) and Grafana (:3000)
-#   docker compose --profile rasa up   also the legacy Rasa services (removed in Phase 4)
 #
 # Without API keys, set ROUTER_MODEL=keyword and AGENT_KNOWLEDGE_BACKEND=offline in .env (development only).
 
@@ -55,7 +54,7 @@ services:
       retries: 5
 
   # ==============================
-  # AGENT API (LangGraph conversation layer, replaces Rasa)
+  # AGENT API (LangGraph conversation layer)
   # ==============================
   agent-api:
     build:
@@ -118,14 +117,12 @@ services:
     ports:
       - "8501:8501"
     environment:
-      - CHAT_BACKEND=${CHAT_BACKEND:-agent}
       - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}
       - AGENT_JWT_SECRET=${AGENT_JWT_SECRET:-}   # the demo UI signs tokens server-side in jwt mode
       - AGENT_JWT_ISSUER=${AGENT_JWT_ISSUER:-}
       - AGENT_JWT_AUDIENCE=${AGENT_JWT_AUDIENCE:-}
       - AGENT_API_URL=http://agent-api:8000
       - FLASK_API_URL=http://flask-api:5000/api
-      - RASA_ENDPOINT=http://rasa:5005/webhooks/rest/webhook
     depends_on:
       agent-api:
         condition: service_healthy
@@ -134,43 +131,6 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-
-  # ==============================
-  # LEGACY RASA (opt-in profile; removed in Phase 4)
-  # ==============================
-  rasa:
-    profiles: ["rasa"]
-    image: rasa/rasa:3.6.2-full
-    ports:
-      - "5005:5005"
-    volumes:
-      - ./rasa:/app
-    command:
-      - run
-      - --enable-api
-      - --cors
-      - "*"
-      - --debug
-    environment:
-      - RASA_ACTIONS_URL=http://actions:5055/webhook
-      - REDIS_HOST=redis
-    depends_on:
-      - redis
-      - actions
-
-  actions:
-    profiles: ["rasa"]
-    build:
-      context: ./rasa
-      dockerfile: Dockerfile.actions
-    ports:
-      - "5055:5055"
-    volumes:
-      - ./rasa/actions:/app/actions
-    environment:
-      - FLASK_API_URL=http://flask-api:5000
-    depends_on:
-      - flask-api
 
   # ==============================
   # OBSERVABILITY (opt-in): docker compose --profile observability up

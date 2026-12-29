@@ -8,7 +8,6 @@ venv
 .DS_Store
 .ruff_cache
 .shipnod
-rasa
 frontend
 tests
 evals

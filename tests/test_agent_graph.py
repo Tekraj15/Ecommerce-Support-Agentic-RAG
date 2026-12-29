@@ -237,7 +237,7 @@ class TestPersistence(unittest.TestCase):
 
 
 class TestRasaParity(unittest.TestCase):
-    """Each story and rule in rasa/data/{stories,rules}.yml, run through the new graph."""
+    """The stories and rules of the retired version 1 Rasa bot, as regression tests for the graph."""
 
     def test_story_check_order_status(self):
         # story: check_order_status{order_id: ORD6573} -> action_get_order_status (not in the mock data)

@@ -1,11 +1,7 @@
 # =====================================================================
-# Agent service + RAG pipeline + business API + evaluation (Python 3.11+, tested on 3.12)
-# Rasa itself lives in requirements-rasa.txt until it is removed (Phase 4).
+# Agent service + RAG pipeline + business API + evaluation (Python 3.11+, tested on 3.11 and 3.12)
 # The Streamlit UI has its own frontend/requirements.txt.
 # =====================================================================
-
-# === ACTION SERVER BRIDGE (removed with Rasa in Phase 4) ===
-rasa-sdk>=3.6.2
 
 # === LANGCHAIN 1.x ===
 langchain>=1.7,<2.0
@@ -36,7 +32,7 @@ PyJWT>=2.10,<3.0
 
 # === EMBEDDINGS & VECTOR DB ===
 pinecone>=11,<12          # formerly published as pinecone-client
-openai>=1.30              # used directly by the Rasa action server; langchain-openai sets the upper bound
+openai>=1.30              # OpenAI SDK used by langchain-openai and langchain-deepseek
 numpy>=2.0,<3.0
 
 # === BUSINESS API ===

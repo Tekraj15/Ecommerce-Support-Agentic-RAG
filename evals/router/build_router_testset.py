@@ -1,5 +1,5 @@
 """
-Convert Rasa's NLU training data into router test cases (route labels in the new taxonomy).
+Convert the version 1 Rasa bot's NLU training data into router test cases (new route taxonomy).
 
     python -m evals.router.build_router_testset      # rewrites evals/router/data/from_rasa_nlu.jsonl
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-NLU_PATH = Path("rasa/data/nlu.yml")
+NLU_PATH = Path("evals/router/source/rasa_nlu.yml")  # kept from the retired Rasa bot as provenance
 OUT_PATH = Path("evals/router/data/from_rasa_nlu.jsonl")
 
 INTENT_TO_ROUTE = {

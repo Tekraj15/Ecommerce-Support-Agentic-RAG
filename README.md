@@ -107,7 +107,7 @@ Mock customers: `alice@example.com` (ORD-1001 shipped, ORD-1004 and ORD-1005 del
 ## Local development
 
 ```bash
-uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements-rag.txt
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -m unittest discover -s tests -t .      # 220+ tests, offline
 .venv/bin/python -m api.wsgi                             # mock platform on :5000
 AGENT_AUTH_MODE=dev ROUTER_MODEL=keyword AGENT_KNOWLEDGE_BACKEND=offline \
@@ -186,7 +186,7 @@ artifacts/             migration plan
 - [x] Phase 1: LangGraph agent service, router, order and stock flows, slot filling, Postgres checkpoints
 - [x] Phase 2: guided returns, restock offers, handoff tickets, customer memory, corrective RAG, simulations
 - [x] Phase 3: guardrails, PII-masked tracing, JWT, rate limits, model fallbacks, metrics, CI, load tests
-- [ ] Phase 4: Rasa decommissioned, agent as the default (in progress)
+- [x] Phase 4: Rasa removed; the LangGraph agent is the only chat backend; docs and diagrams rewritten
 
 ### Next
 - [ ] Live quality gates and the D2 model choice (router, answers) with API keys
@@ -195,8 +195,9 @@ artifacts/             migration plan
 
 ## History
 
-Version 1 used Rasa for NLU and dialogue, with a Flask RAG service behind it. Its design diagrams are
-kept for reference:
+Version 1 used Rasa for NLU and dialogue, with a Flask RAG service behind it. Version 2 replaced Rasa
+with the LangGraph agent service and removed it from the repository; its NLU examples live on as router
+test cases (`evals/router/source/rasa_nlu.yml`). The version 1 design diagrams are kept for reference:
 
 <details>
 <summary>Version 1 authentication flow and system design</summary>

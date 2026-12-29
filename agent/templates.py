@@ -1,6 +1,6 @@
 """
 Response templates: canned text for every message whose wording matters (policy-binding facts,
-slot questions, refusals). The LLM writes only knowledge answers. Equivalent to Rasa's utter_* responses.
+slot questions, refusals). The LLM writes only knowledge answers.
 """
 from __future__ import annotations
 

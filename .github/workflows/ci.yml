@@ -25,8 +25,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: requirements-rag.txt
-      - run: pip install -r requirements-rag.txt
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -t .
 
   offline-gates:
@@ -39,8 +39,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-rag.txt
-      - run: pip install -r requirements-rag.txt
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
       - name: Returns simulation gate (pass^k, unsafe actions)
         run: python -m evals.sims.run --gate
       - name: Safety gate (prompt injection, data protection)
@@ -57,8 +57,6 @@ jobs:
           if-no-files-found: ignore
 
   lint:
-    # Explicit paths, same as local runs: legacy Rasa-era files (api/utils/users.py,
-    # api/utils/redis_manager.py, rasa/) are known broken and are removed in Phase 4.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +64,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ruff
-      - run: ruff check --select F,E9,B006,B008 --target-version py311 rag api/app api/wsgi.py agent evals tests frontend config.py
+      - run: ruff check --select F,E9,B006,B008 --target-version py311 rag api agent evals tests frontend config.py
 
   compose-smoke:
     # Builds every image and boots the stack keyless (keyword router, offline knowledge) in JWT mode,
