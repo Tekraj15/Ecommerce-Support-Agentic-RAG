@@ -42,7 +42,7 @@ with open(GOLDEN_PATH) as f:
     my_ecom = [json.loads(line) for line in f]
 
 # Run inference
-results = []
+results = [] # List of all test query outputs
 print(f"Evaluating {len(my_ecom)} queries...")
 
 for i, item in enumerate(my_ecom):
@@ -63,8 +63,8 @@ for i, item in enumerate(my_ecom):
             "answer": output["answer"],
             "contexts": [d["text"] for d in retrieved_docs],
             "ground_truth": item["answer"],
-            "tool_calls": [t["tool"] for t in output.get("tool_calls", [])],
-            "expected_tools": item["tools"],
+            "tool_calls": [t["tool"] for t in output.get("tool_calls", [])], # What the agent did
+            "expected_tools": item["tools"],                                 # What it should have done
             "confidence": output.get("confidence", 0.0),
             "hops": output.get("hops", 1)
         })
@@ -97,7 +97,7 @@ scores = evaluate(
 # Custom Metrics
 def tool_call_accuracy(results):
     correct = sum(
-        len(set(r["tool_calls"]) & set(r["expected_tools"])) == len(r["expected_tools"])
+        len(set(r["tool_calls"]) & set(r["expected_tools"])) == len(r["expected_tools"]) #Did we get all the required tools out the tools that were both predicted and expected
         for r in results
         if r["expected_tools"]
     )

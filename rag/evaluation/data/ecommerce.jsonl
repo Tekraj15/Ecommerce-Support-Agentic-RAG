@@ -4,12 +4,14 @@
 {"query": "What is the warranty on the Samsung Galaxy S21?", "answer": "1 year manufacturer warranty.", "tools": [], "sources": ["warranty_info.pdf"]}
 {"query": "How do I track my shipment?", "answer": "Use the tracking number sent to your email.", "tools": ["get_tracking_info"], "sources": ["shipping_db"]}
 {"query": "Are there any discounts on electronics?", "answer": "Yes, up to 20% off on select items.", "tools": [], "sources": ["promotions_page"]}
-{"query": "What payment methods are accepted?", "answer": "We accept credit cards, PayPal, and Apple Pay.", "tools": [], "sources": ["payment_options.pdf"]}
-{"query": "Can I change my shipping address after placing an order?", "answer": "Yes, within 2 hours of placing the order.", "tools": [], "sources": ["shipping_policy.pdf"]}
+{"query": "What payment methods are accepted?", "answer": "We accept credit cards, PayPal, and Apple Pay.", "tools": [], "sources": ["payment_and_shipping_options.pdf"]}
+{"query": "What payment methods do you accept?", "answer": "We accept Credit Card, PayPal, Apple Pay, and Google Pay. All transactions are secured with 256-bit SSL.", "tools": [], "sources": ["payment_and_shipping_options.pdf"]}
+{"query": "What happens if my payment fails?", "answer": "We retry failed payments 3 times over 48 hours. If unsuccessful, a full refund is issued. Report issues here: https://forms.gle/payment-support-dummy", "tools": [], "sources": ["payment_and_shipping_options.pdf"]}
+{"query": "Can I change my shipping address after placing an order?", "answer": "Yes, within 2 hours of placing the order.", "tools": [], "sources": ["payment_and_shipping_options.pdf"]}
 {"query": "Do you offer gift wrapping?", "answer": "Yes, for an additional $5 per item.", "tools": [], "sources": ["gift_services.pdf"]}
 {"query": "What is the return policy for clothing?", "answer": "Clothing can be returned within 30 days with tags attached.", "tools": [], "sources": ["returns_policy.pdf"]}
 {"query": "How long does shipping take?", "answer": "Standard shipping takes 5-7 business days.", "tools": [], "sources": ["shipping_info.pdf"]}
-{"query": "Can I get a refund for my order?", "answer": "Refunds are processed within 5-10 business days after return.", "tools": [], "sources": ["refund_policy.pdf"]},
+{"query": "Can I get a refund for my order?", "answer": "Refunds are processed within 5-10 business days after return.", "tools": [], "sources": ["refund_policy.pdf"]}
 {"query": "Is the Apple AirPods Pro available?", "answer": "Currently out of stock.", "tools": ["check_product_stock"], "sources": []}
 {"query": "What are the store hours?", "answer": "Monday to Friday, 9 AM to 9 PM.", "tools": [], "sources": ["store_info.pdf"]}
 {"query": "Do you ship internationally?", "answer": "Yes, we ship to over 50 countries worldwide.", "tools": [], "sources": ["shipping_policy.pdf"]}
