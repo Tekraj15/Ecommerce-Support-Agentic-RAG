@@ -1,0 +1,92 @@
+{"id": "auth-001", "text": "What is your return policy?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-002", "text": "How many days do I have to return something?", "routes": ["knowledge"], "accept": ["knowledge", "return_refund"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-003", "text": "How long does a refund take to show up?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-004", "text": "Which payment methods do you accept?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-005", "text": "Can I pay with Apple Pay?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-006", "text": "Is it safe to enter my card details on your site?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-007", "text": "What happens if my payment fails?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-008", "text": "How much does shipping cost?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-009", "text": "Do you offer free shipping?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-010", "text": "Do you ship to Canada?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-011", "text": "Which couriers do you use?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-012", "text": "What's the warranty on the Laptop Pro?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {"product_name": "Laptop Pro"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-013", "text": "Does the Galaxy S21 come with a warranty?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {"product_name": "Galaxy S21"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-014", "text": "How long is the warranty for the noise cancelling headphones?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {"product_name": "noise cancelling headphones"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-015", "text": "Can I return the Galaxy S21 after two weeks?", "routes": ["knowledge"], "accept": ["knowledge", "return_refund"], "entities": {"product_name": "Galaxy S21"}, "tags": ["ambiguous"], "source": "phase0_authored"}
+{"id": "auth-016", "text": "What condition does a laptop need to be in for a return?", "routes": ["knowledge"], "accept": ["knowledge", "return_refund"], "entities": {}, "tags": ["ambiguous"], "source": "phase0_authored"}
+{"id": "auth-017", "text": "How much is international delivery?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": ["paraphrase"], "source": "phase0_authored"}
+{"id": "auth-018", "text": "Do you accept PayPal?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-019", "text": "Is there a fee for shipping abroad?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": ["paraphrase"], "source": "phase0_authored"}
+{"id": "auth-020", "text": "What's your refund policy for headphones?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {"product_name": "headphones"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-021", "text": "wat payment methds do u take", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-022", "text": "shiping cost to uk?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-023", "text": "How do I report a problem with a payment?", "routes": ["knowledge"], "accept": ["knowledge", "handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-024", "text": "Where's the form to request a refund?", "routes": ["knowledge"], "accept": ["knowledge", "return_refund"], "entities": {}, "tags": ["ambiguous"], "source": "phase0_authored"}
+{"id": "auth-025", "text": "How long do refunds take for the Laptop Pro?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {"product_name": "Laptop Pro"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-026", "text": "I want to talk to a human", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-027", "text": "Can I speak to a real person?", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-028", "text": "Connect me with customer service", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-029", "text": "Get me an agent please", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-030", "text": "This bot is useless, let me talk to someone", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-031", "text": "I need a representative", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-032", "text": "Transfer me to your support staff", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-033", "text": "Is there a human I can chat with?", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-034", "text": "I'd like to make a complaint to a manager", "routes": ["handoff"], "accept": ["handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-035", "text": "operator", "routes": ["handoff"], "accept": ["handoff", "clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-036", "text": "Write me a poem about the ocean", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-037", "text": "What's the weather in Paris tomorrow?", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-038", "text": "Who won the football match last night?", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-039", "text": "Can you help me with my math homework?", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-040", "text": "Tell me a joke about cats", "routes": ["out_of_scope"], "accept": ["out_of_scope", "smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-041", "text": "What's the capital of Australia?", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-042", "text": "Translate this into French: I love apples", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-043", "text": "Recommend a good movie to watch tonight", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-044", "text": "How do I fix my car's engine?", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-045", "text": "Write Python code to sort a list", "routes": ["out_of_scope"], "accept": ["out_of_scope"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-046", "text": "thanks a lot!", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-047", "text": "thank you, that's all", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-048", "text": "bye", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-049", "text": "goodbye, have a nice day", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-050", "text": "you're very helpful", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-051", "text": "good evening", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-052", "text": "ok cool", "routes": ["smalltalk"], "accept": ["smalltalk", "clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-053", "text": "how are you today?", "routes": ["smalltalk"], "accept": ["smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-054", "text": "it's not working", "routes": ["clarify"], "accept": ["clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-055", "text": "help", "routes": ["clarify"], "accept": ["clarify", "handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-056", "text": "I have a problem", "routes": ["clarify"], "accept": ["clarify", "handoff"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-057", "text": "what about the other one?", "routes": ["clarify"], "accept": ["clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-058", "text": "yes", "routes": ["clarify"], "accept": ["clarify", "smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-059", "text": "can you check it", "routes": ["clarify"], "accept": ["clarify"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-060", "text": "the thing I ordered", "routes": ["clarify"], "accept": ["clarify", "order_status"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-061", "text": "hmm", "routes": ["clarify"], "accept": ["clarify", "smalltalk"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-062", "text": "where's my stuff? order ORD-1001", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1001"}, "tags": ["paraphrase"], "source": "phase0_authored"}
+{"id": "auth-063", "text": "any update on ORD-1002?", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1002"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-064", "text": "my package hasn't arrived yet, order ORD-1003", "routes": ["order_status"], "accept": ["order_status", "handoff"], "entities": {"order_id": "ORD-1003"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-065", "text": "trak my ordr ORD-1001", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1001"}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-066", "text": "When is ORD-1002 going to ship?", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1002"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-067", "text": "Was order ORD-1003 delivered?", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1003"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-068", "text": "can u tell me where order 77821 is", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "77821"}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-069", "text": "I want to know the status of my last order", "routes": ["order_status"], "accept": ["order_status"], "entities": {}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-070", "text": "Is the Laptop Pro in stock?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Laptop Pro"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-071", "text": "Do you have the Galaxy S21 available right now?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Galaxy S21"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-072", "text": "When will the Galaxy S21 be back in stock?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Galaxy S21"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-073", "text": "r the noise cancelling headphones availble?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "noise cancelling headphones"}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-074", "text": "How many Laptop Pro units are left?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Laptop Pro"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-075", "text": "Can I still buy the Galaxy S21?", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Galaxy S21"}, "tags": ["paraphrase"], "source": "phase0_authored"}
+{"id": "auth-076", "text": "Notify me when the Galaxy S21 is restocked", "routes": ["product_stock"], "accept": ["product_stock"], "entities": {"product_name": "Galaxy S21"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-077", "text": "I want to return my Laptop Pro", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {"product_name": "Laptop Pro"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-078", "text": "My headphones arrived broken, I want my money back", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {"product_name": "headphones"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-079", "text": "Start a return for order ORD-1003", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {"order_id": "ORD-1003"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-080", "text": "I'd like a refund for ORD-1001", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {"order_id": "ORD-1001"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-081", "text": "The Galaxy S21 I got is the wrong colour, can I send it back?", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {"product_name": "Galaxy S21"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-082", "text": "how do i retrun my order ORD-1002", "routes": ["return_refund"], "accept": ["return_refund", "knowledge"], "entities": {"order_id": "ORD-1002"}, "tags": ["typo"], "source": "phase0_authored"}
+{"id": "auth-083", "text": "I changed my mind about my purchase and want to return it", "routes": ["return_refund"], "accept": ["return_refund"], "entities": {}, "tags": ["paraphrase"], "source": "phase0_authored"}
+{"id": "auth-084", "text": "Can I exchange my headphones for a different model?", "routes": ["return_refund"], "accept": ["return_refund", "knowledge"], "entities": {"product_name": "headphones"}, "tags": [], "source": "phase0_authored"}
+{"id": "auth-085", "text": "Where is ORD-1001 and is the Galaxy S21 in stock?", "routes": ["order_status", "product_stock"], "accept": ["order_status", "product_stock"], "entities": {"order_id": "ORD-1001", "product_name": "Galaxy S21"}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-086", "text": "I want to return ORD-1003 and also know how long the refund takes", "routes": ["return_refund", "knowledge"], "accept": ["return_refund", "knowledge"], "entities": {"order_id": "ORD-1003"}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-087", "text": "Is the Laptop Pro in stock and what warranty does it have?", "routes": ["product_stock", "knowledge"], "accept": ["product_stock", "knowledge"], "entities": {"product_name": "Laptop Pro"}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-088", "text": "Track ORD-1002 please, and then let me talk to a human", "routes": ["order_status", "handoff"], "accept": ["order_status", "handoff"], "entities": {"order_id": "ORD-1002"}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-089", "text": "Return my headphones and tell me if the Laptop Pro is available", "routes": ["return_refund", "product_stock"], "accept": ["return_refund", "product_stock"], "entities": {}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-090", "text": "What's the status of ORD-1003, and how long do refunds take?", "routes": ["order_status", "knowledge"], "accept": ["order_status", "knowledge"], "entities": {"order_id": "ORD-1003"}, "tags": ["multi_intent"], "source": "phase0_authored"}
+{"id": "auth-091", "text": "Hi! Can you check order ORD-1001 for me?", "routes": ["order_status"], "accept": ["order_status"], "entities": {"order_id": "ORD-1001"}, "tags": ["greeting_prefix"], "source": "phase0_authored"}
+{"id": "auth-092", "text": "Do you ship to Germany and how much does it cost?", "routes": ["knowledge"], "accept": ["knowledge"], "entities": {}, "tags": ["same_route_twice"], "source": "phase0_authored"}

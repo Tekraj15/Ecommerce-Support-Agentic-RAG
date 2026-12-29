@@ -1,78 +1,86 @@
 """
-Agentic RAG Controller: Full pipeline with:
-- Self-correction (low confidence)
-- Tool calling (multi-hop)
-- RAG augmentation
+Agentic RAG Controller: retrieval -> augmentation -> generation (with tools), plus a
+self-correction loop that re-retrieves with a refined query when confidence is low.
+
+Phase 0 keeps the original control flow and fixes its defects. The corrective-RAG
+redesign (LLM graders, groundedness check) is Phase 2.
 """
-from rag.retrieval.retriever import Retriever
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
 from rag.augmentation.augmenter import RAGAugmenter
 from rag.generation.generator import RAGGenerator
-from typing import Dict, Any, List
-import logging
+from rag.retrieval.retriever import Retriever
 
 logger = logging.getLogger(__name__)
 
+
 class AgenticRAGController:
-    def __init__(self, retriever: Retriever):
+    def __init__(
+        self,
+        retriever: Retriever,
+        augmenter: RAGAugmenter | None = None,
+        generator: RAGGenerator | None = None,
+        confidence_threshold: float | None = None,
+        max_retries: int = 2,
+        top_k: int = 5,
+        use_hyde: bool = True,
+        use_mmr: bool = True,
+    ):
         self.retriever = retriever
-        self.augmenter = RAGAugmenter()
-        self.generator = RAGGenerator()
-        self.max_hops = 3
-        self.max_retries = 2
-        self.confidence_threshold = 0.6
+        self.augmenter = augmenter or RAGAugmenter()
+        self.generator = generator or RAGGenerator()
+        self.max_retries = max_retries
+        self.top_k = top_k
+        self.use_hyde = use_hyde
+        self.use_mmr = use_mmr
+        self.confidence_threshold = (
+            confidence_threshold if confidence_threshold is not None
+            else float(os.getenv("RAG_CONFIDENCE_THRESHOLD", "0.6"))
+        )
 
-    def query(self, user_query: str) -> Dict[str, Any]:
-        messages: List[Dict] = [{"role": "user", "content": user_query}]
-        tool_calls_history = []
-        current_query = user_query
+    def query(self, user_query: str) -> dict[str, Any]:
+        search_query = user_query
+        for retry in range(self.max_retries + 1):
+            docs = self.retriever.retrieve(search_query, top_k=self.top_k,
+                                           use_hyde=self.use_hyde, use_mmr=self.use_mmr)
+            # Answer the customer's question; only the *search* query is rewritten.
+            augmented = self.augmenter.augment(user_query, docs)
+            result = self.generator.generate([{"role": "user", "content": augmented["prompt"]}], use_tools=True)
+            confidence = augmented["metadata"]["confidence"]
 
-        for hop in range(self.max_hops):
-            retry_count = 0
-            while retry_count <= self.max_retries:
-                # Step 1: Retrieve
-                docs = self.retriever.retrieve(
-                    current_query, top_k=5, use_hyde=True, use_mmr=True
-                )
+            if result.get("tool_calls"):
+                # The generator already answered from the tool output.
+                return self._build_result(result, augmented, docs, retry)
 
-                # Step 2: Augment
-                augmented = self.augmenter.augment(current_query, docs)
-                messages[0]["content"] = augmented["prompt"]
+            if confidence < self.confidence_threshold and retry < self.max_retries:
+                logger.info("Low confidence (%.2f), retry %d", confidence, retry + 1)
+                top_text = docs[0].get("text", "")[:200] if docs else ""
+                search_query = f"Rephrase and improve: '{user_query}' using partial context: {top_text}"
+                continue
 
-                # Step 3: Generate with tool calling
-                result = self.generator.generate(messages, use_tools=True)
+            return self._build_result(result, augmented, docs, retry)
 
-                # Step 4: Tool Calling
-                if result.get("tool_calls"):
-                    tool_calls_history.extend(result["tool_calls"])
-                    last_tool = result["tool_calls"][-1]
-                    current_query = f"Using tool result: {last_tool['output']}, answer: {user_query}"
-                    break  # Tool called → proceed to next hop
+        # Unreachable: the last iteration always returns. Kept as a typed safety net.
+        return {"answer": "I couldn't find a reliable answer to your question.", "sources": [],
+                "confidence": 0.0, "tool_calls": [], "hops": 0, "retrieval_retries": self.max_retries,
+                "retrieved_docs": []}
 
-                # Step 5: Self-Correction (Low Confidence)
-                confidence = augmented["metadata"]["confidence"]
-                if confidence < self.confidence_threshold and retry_count < self.max_retries:
-                    logger.info(f"Low confidence ({confidence:.2f}), retry {retry_count + 1}")
-                    current_query = (
-                        f"Rephrase and improve: '{user_query}' "
-                        f"using partial context: {docs[0].get('text', '')[:200]}"
-                    )
-                    retry_count += 1
-                    continue
-                else:
-                    # Final answer
-                    return {
-                        "answer": result["response"],
-                        "sources": augmented["metadata"]["sources"],
-                        "confidence": confidence,
-                        "tool_calls": tool_calls_history,
-                        "hops": hop + 1,
-                        "retrieval_retries": retry_count,
-                        "retrieved_docs": docs  # For evaluation purposes
-                    }
-
-        return {
-            "answer": "I couldn't find the reliable resolution to your query this time. I suggest you to try again after some time.",
-            "confidence": 0.0,
-            "tool_calls": tool_calls_history,
-            "hops": self.max_hops
+    @staticmethod
+    def _build_result(result: dict[str, Any], augmented: dict[str, Any], docs: list[dict[str, Any]],
+                      retries: int) -> dict[str, Any]:
+        out = {
+            "answer": result["response"],
+            "sources": augmented["metadata"]["sources"],
+            "confidence": augmented["metadata"]["confidence"],
+            "tool_calls": result.get("tool_calls", []),
+            "hops": 1 + result.get("tool_rounds", 0),
+            "retrieval_retries": retries,
+            "retrieved_docs": docs,  # for evaluation
         }
+        if result.get("error"):
+            out["error"] = result["error"]
+        return out

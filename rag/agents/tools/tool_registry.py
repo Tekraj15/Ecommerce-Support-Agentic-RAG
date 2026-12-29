@@ -4,7 +4,6 @@ Tool Registry: Define available tools with schema for LLM.
 from typing import Dict, Any, Callable
 from api.app.services.order_service import get_order_status
 from api.app.services.product_service import get_product_stock
-import json
 
 class Tool:
     def __init__(self, name: str, func: Callable, description: str, parameters: Dict):

@@ -1,0 +1,20 @@
+# D2 model candidates, 2-3 per tier. Edit freely.
+#
+# Model IDs change often: check each one against the provider's current model list before a run.
+# Status of the IDs below (checked 2026-12-29):
+#   deepseek-flash, deepseek-v4-pro   listed in DeepSeek's API docs (base URL https://api.deepseek.com)
+#   gpt-5.4-mini                      listed as a current OpenAI small model; gpt-5.4 not confirmed
+#   claude-haiku-5-5, claude-sonnet-5-6  current Anthropic models; need the langchain-anthropic package
+#
+# A candidate is skipped (with the reason printed) if its API key or provider package is missing.
+
+fast:      # router, graders, HyDE: evaluated with evals/router/router_eval.py
+  - openai:gpt-5.4-mini
+  - anthropic:claude-haiku-5-5
+  - deepseek-compat:deepseek-flash
+
+strong:    # answer generation with tools: evaluated with rag/evaluation/evaluate_rag.py
+  - deepseek-compat:deepseek-flash      # current default generator (baseline)
+  - openai:gpt-5.4
+  - anthropic:claude-sonnet-5-6
+  # - deepseek-compat:deepseek-v4-pro

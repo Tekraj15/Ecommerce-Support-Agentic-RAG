@@ -63,6 +63,32 @@ Agentic RAG Advantages
 
 
 
+## Running locally (RAG pipeline + API)
+
+Rasa is being replaced by a LangGraph conversation layer. The plan is in
+[artifacts/replace-rasa-chatbot-draft.md](artifacts/replace-rasa-chatbot-draft.md). Until it is
+removed, Rasa keeps its own environment (`requirements-rasa.txt`). The commands below cover the RAG
+pipeline, the business API and the evaluation harnesses. Run them from the repository root.
+
+```bash
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements-rag.txt
+cp .env.example .env                      # add keys for live runs; tests and offline runs need none
+
+.venv/bin/python -m unittest discover -s tests -t .          # test suite (offline)
+.venv/bin/python -m api.wsgi                                 # API on 127.0.0.1:5000 (FLASK_PORT to change)
+.venv/bin/python -m rag.retrieval.index_sample_docs --dry-run         # chunk data/kb (add --create-index to upsert)
+.venv/bin/python -m rag.evaluation.evaluate_rag --offline             # RAG harness, plumbing check
+.venv/bin/python -m evals.router.router_eval --models keyword         # router harness
+.venv/bin/python -m evals.run_d2 --check                              # D2 model candidates: ready or not
+```
+
+- `POST /api/rag/query {"query": "..."}` answers through the agentic RAG pipeline. Without keys it
+  returns 503 and lists the missing variables. The business endpoints work without keys.
+- Models are configuration (`GENERATOR_MODEL=provider:model`, see `rag/models.py` and `.env.example`).
+- The knowledge base lives in `data/kb/`. Its facts mirror `api/utils/mock_data.py`, and a test
+  fails if the two drift apart.
+- Phase 0 baseline status and findings: [evals/baselines/phase0.md](evals/baselines/phase0.md).
+
 ## Roadmap/Milestones
 
 ### Completed
