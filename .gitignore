@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Evaluation outputs (summaries worth keeping go to evals/baselines/)
+rag/evaluation/results/
+evals/results/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
