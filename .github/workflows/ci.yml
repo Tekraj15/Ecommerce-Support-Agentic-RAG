@@ -57,12 +57,16 @@ jobs:
           if-no-files-found: ignore
 
   lint:
+    # Explicit paths, same as local runs: legacy Rasa-era files (api/utils/users.py,
+    # api/utils/redis_manager.py, rasa/) are known broken and are removed in Phase 4.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/ruff-action@v3
+      - uses: actions/setup-python@v5
         with:
-          args: check --select F,E9,B006,B008 --target-version py311 rag api/app api/wsgi.py agent evals tests frontend
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check --select F,E9,B006,B008 --target-version py311 rag api/app api/wsgi.py agent evals tests frontend config.py
 
   compose-smoke:
     # Builds every image and boots the stack keyless (keyword router, offline knowledge).
