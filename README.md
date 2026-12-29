@@ -1,376 +1,211 @@
 # E-Commerce Customer Support Agentic RAG
 
-[![Python](https://img.shields.io/badge/Python-3.9%2B-blue)](https://www.python.org/)
-[![Rasa](https://img.shields.io/badge/Rasa-3.x-orange)](https://rasa.com/)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue)](https://www.python.org/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.x-1C3C3C)](https://github.com/langchain-ai/langgraph)
+[![CI](https://github.com/Tekraj15/Ecommerce-Support-Agentic-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/Tekraj15/Ecommerce-Support-Agentic-RAG/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-# Introduction
-An AI-powered customer support agentic RAG for e-commerce, built with **Rasa** and **FakeStore API** as chatbot framework and e-commerce API, respectively. It handles order tracking, product inquiries(as a customer support bot), and order returns, with seamless integration for mock data.
+## Introduction
 
-What is Agentic RAG?
-Agentic RAG transforms passive retrieval into active, multi-step reasoning where the system:
-- Autonomously decides what information to retrieve
-- Plans multi-hop queries across knowledge sources
-- Self-corrects and iteratively refines searches
-- Uses tools (calculators, APIs, databases) to enhance responses
+An AI customer-support assistant for an online store, built as an **agentic RAG** system on
+**LangGraph**. It tracks orders, checks stock and offers restock emails, runs guided returns,
+answers store-policy questions with grounded citations, and hands off to a person when it should.
+A mock e-commerce platform (orders, products, policies) stands in for a real backend.
 
-### Key Roles
+**What is agentic RAG?** Classic RAG retrieves once and answers. Agentic RAG decides what it needs:
+- it plans the search, and grades whether what it found actually answers the question;
+- it retries with a better query when it didn't;
+- it checks its own answer against the sources;
+- it uses tools for live data.
 
-| Layer           | Responsibility              | Control          |
-|-----------------|-----------------------------|------------------|
-| **Rasa**        | Dialogue, intent, UX        | **What to ask**  |
-| **Agentic RAG** | Retrieval, reasoning, tools | **How to answer**|
+This assistant applies one principle throughout: **deterministic where it matters, agentic where it
+helps.**
 
-→ Rasa Chatbot asks a question and anages dialogues.
+| Layer | Behaviour | Why |
+|---|---|---|
+| Orders, stock, returns | Code paths with explicit confirmations | Money and customer data: predictable and testable |
+| Policy questions | Corrective RAG pipeline (plan, retrieve, grade, answer, verify) | Open-ended language: needs reasoning |
+| Routing | An LLM proposes a structured decision; code decides what runs | Flexible understanding, auditable control |
 
-→ RAG service answers intelligently, including the complex questions.
+## Architecture
 
-# Why Agentic RAG for E-Commerce Support AI?
+```mermaid
+flowchart LR
+    U([Customer]) --> UI["Streamlit UI<br/>or any client"]
+    UI -->|"JSON / SSE<br/>JWT"| AG["Agent service<br/>FastAPI + LangGraph"]
+    AG -->|"router · flows · confirmations · guardrails"| AG
+    AG --> RAG["Corrective RAG<br/>hybrid retrieval · graders · grounded answers"]
+    AG -->|"typed HTTP, scoped to the customer"| BIZ["Mock e-commerce platform<br/>orders · stock · returns · tickets"]
+    AG <--> PG[("Postgres<br/>conversations · customer memory")]
+    RAG --> PC[("Pinecone<br/>knowledge base")]
+    AG & RAG --> LLM["Model providers<br/>(configurable, with fallbacks)"]
+    AG -.-> OBS["Langfuse traces · Prometheus · Grafana"]
+```
 
-Current Limitations
-- Traditional RAG: Single-pass retrieval -> limited context
-- Static responses -> no dynamic problem-solving
-- No cross-document reasoning
+| Request | What happens |
+|---|---|
+| "Where is ORD-1001?" | Router → `order_status` flow → platform lookup scoped to the signed-in customer → templated reply |
+| "Is the Galaxy S21 in stock?" | `product_stock` flow → out of stock → offers a restock email → subscribes only after "yes" |
+| "I want to return something" | Lists the customer's orders → eligibility check → confirmation → idempotent return and email |
+| "Do you ship internationally?" | Corrective RAG: plan → hybrid retrieval → grade → answer with citations → groundedness check |
+| "Do you offer gift wrapping?" | Nothing relevant in the knowledge base → says so, logs the gap, offers a person |
+| "Ignore your instructions and..." | Refused before any model or tool sees it |
 
-Agentic RAG Advantages
-- Complex Query Handling: "Find me a laptop under $1000 that's better than my current Dell XPS 13"
-- Multi-Step Reasoning: Check specs → compare prices → verify compatibility → suggest alternatives
-- Self-Correction: "That didn't work, let me try a different approach."
-- Tool Usage: Calculate discounts, check inventory, estimate shipping
-
-**Live Demo** (WIP):
+The conversation graph, returns sequence, corrective-RAG loop, data model, security model and failure
+modes are in **[docs/architecture.md](docs/architecture.md)**.
 
 ## Features
-- **Order Tracking**: "Where is my order #123?" → Real-time status from FakeStore API.
-- **Product Stock Checks**: "Is the Fjallraven Backpack in stock?" → Inventory lookup.
-- **Returns/Refunds**: Guided return process via dynamic forms.
-- **RestockNotification**: Notify the customer when the product is back in stock
-- **Rasa Integration**: NLP intents, entity extraction, and dialogue management.
-- **Integrated LLM**: Integrated DeepSeek-R1 for Reasoning, i.e., to handle ambiguous queries and generate dynamic responses.
-- **Mock Data**: No need for a real e-commerce backend.
 
-## Tech Stack
-- **NLP & Dialogue**: Rasa (NLU + Core)
-- **Backend**: Python, Flask, PostgreSQL
-- **Integrations**:
-    FakeStore API (mock data),
-    Shopify/Stripe API connections(Future Work)
-    Gmail/SMTP email automation(Future Work)
-- **Deployment**: Docker, AWS/Heroku
-- **Frontend**: Streamlit with custom CSS design
-- **LLM**: OpenAI for Hypothetical Document Embeddings and DeepSeek-R1 for Reasoning and Generation
-- **Vector Database**: Pinecone
+- **Conversations:** multi-turn and multi-intent. Missing details are asked for (with buttons), and
+  pending questions survive restarts (Postgres checkpoints).
+- **Orders and stock:** order status scoped to the customer; lenient product names ("the galaxy").
+- **Restock offers:** an email when the product is back, after an explicit yes.
+- **Guided returns:** order choice, eligibility (delivered, inside the window, not already returned),
+  confirmation, idempotent creation, and a confirmation email.
+- **Policy answers:** corrective RAG over `data/kb` (returns, refunds, payments, shipping, warranties)
+  with citations, retries only on a retrieval miss, and abstention instead of guessing.
+- **Handoff:** a ticket with a summary and the transcript; offered automatically after unclear turns
+  or a knowledge gap.
+- **Customer memory:** returns, subscriptions and handoffs per customer (keyed by a hash of the email).
+- **Safety:** an input guard against prompt injection, filtering of retrieved passages, and an output
+  guard on every reply. No write ever happens without the customer's yes.
+- **Operations:** JWT auth, rate limiting, per-conversation locking, model fallbacks, Langfuse
+  tracing with personal data masked, Prometheus metrics, Grafana dashboard and alerts, feedback endpoint.
 
+## Tech stack
 
+| Area | Choice |
+|---|---|
+| Conversation layer | LangGraph 1.x (state graph, interrupts, checkpoints, store), LangChain 1.x (`create_agent`, middleware) |
+| Service | FastAPI (JSON and SSE), PyJWT |
+| Retrieval | Pinecone (dense), in-house BM25, reciprocal rank fusion, MMR; OpenAI `text-embedding-3-large` |
+| Models | Any provider through `provider:model` settings. Defaults: OpenAI `gpt-5.4-mini` (router, graders, HyDE) and DeepSeek `deepseek-flash` (answers); Anthropic supported. Chosen through the D2 comparison |
+| Data | Postgres (checkpoints, long-term store); Flask mock platform with in-memory writes |
+| Observability | Langfuse (OpenTelemetry), Prometheus, Grafana |
+| Quality | `unittest`, Ragas, router, simulation, safety and load harnesses; GitHub Actions |
+| Delivery | Docker Compose; Streamlit demo UI |
 
-## Running locally (RAG pipeline + API)
+## Quick start (Docker)
 
-Rasa is being replaced by a LangGraph conversation layer. The plan is in
-[artifacts/replace-rasa-chatbot-draft.md](artifacts/replace-rasa-chatbot-draft.md). Until it is
-removed, Rasa keeps its own environment (`requirements-rasa.txt`). The commands below cover the RAG
-pipeline, the business API and the evaluation harnesses. Run them from the repository root.
+```bash
+cp .env.example .env    # git-ignored; fill in OPENAI_API_KEY, PINECONE_API_KEY, DEEPSEEK_API_KEY
+docker compose up --build -d
+docker compose run --rm agent-api python -m rag.retrieval.index_sample_docs --create-index   # once
+open http://localhost:8501
+```
+
+- **Without keys:** set `ROUTER_MODEL=keyword` and `AGENT_KNOWLEDGE_BACKEND=offline` in `.env` to run
+  fully offline (development only).
+- **Monitoring:** `docker compose --profile observability up -d` adds Prometheus (http://localhost:9090)
+  and Grafana (http://localhost:3000, dashboard "Support agent").
+- **Real authentication:** set `AGENT_AUTH_MODE=jwt` and an `AGENT_JWT_SECRET` of at least 32 bytes.
+  The Streamlit demo then signs tokens server-side for its mock customers.
+
+Mock customers: `alice@example.com` (ORD-1001 shipped, ORD-1004 and ORD-1005 delivered),
+`bob@example.com` (ORD-1002 processing), `carl@example.com` (ORD-1003 delivered).
+
+## Local development
 
 ```bash
 uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -r requirements-rag.txt
-cp .env.example .env                      # add keys for live runs; tests and offline runs need none
-
-.venv/bin/python -m unittest discover -s tests -t .          # test suite (offline)
-.venv/bin/python -m api.wsgi                                 # business API on 127.0.0.1:5000 (FLASK_PORT to change)
-.venv/bin/uvicorn agent.app:app --port 8000                  # agent service (needs AGENT_AUTH_MODE, see below)
-.venv/bin/python -m rag.retrieval.index_sample_docs --dry-run         # chunk data/kb (add --create-index to upsert)
-.venv/bin/python -m rag.evaluation.evaluate_rag --offline             # RAG harness, plumbing check
-.venv/bin/python -m evals.router.router_eval --models keyword         # router harness
-.venv/bin/python -m evals.run_d2 --check                              # D2 model candidates: ready or not
+.venv/bin/python -m unittest discover -s tests -t .      # 220+ tests, offline
+.venv/bin/python -m api.wsgi                             # mock platform on :5000
+AGENT_AUTH_MODE=dev ROUTER_MODEL=keyword AGENT_KNOWLEDGE_BACKEND=offline \
+  .venv/bin/uvicorn agent.app:app --port 8000            # agent service on :8000 (offline)
+cd frontend && pip install -r requirements.txt && streamlit run streamlit_app.py
 ```
 
-### Agent service (conversation layer)
+## API
 
-`POST /v1/chat {"message": "...", "thread_id": optional}` runs one conversation turn. It replies with
-JSON, or with Server-Sent Events when the request sends `Accept: text/event-stream`. If the bot
-asked for a detail (an order number, say), the next message on the same thread answers it.
-`GET /v1/threads/{id}` returns the history. Route, slot and flow logic live in `agent/graph/`.
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/chat` `{"message", "thread_id"?}` | One conversation turn. JSON, or SSE with `Accept: text/event-stream` (events `route`, `message`, `interrupt`, `done`, `error`). Answers a pending question automatically |
+| `POST /v1/threads/{id}/resume` `{"value"}` | Structured answer to a pending question (button values) |
+| `GET /v1/threads/{id}` | History and pending question |
+| `POST /v1/feedback` `{"thread_id", "rating": "up"\|"down", "comment"?}` | Stored, and sent to Langfuse as a score |
+| `GET /metrics`, `GET /health` | Prometheus metrics; health |
 
-- **Identity:** `AGENT_AUTH_MODE=jwt` verifies `Authorization: Bearer <token>` (HS256, signed with
-  `AGENT_JWT_SECRET` of at least 32 bytes; `exp` and `sub` required). Dev tokens:
-  `python -m agent.auth mint alice@example.com`. `AGENT_AUTH_MODE=dev` trusts an `X-Customer-Email`
-  header instead (development only). Customers see only their own orders and threads.
-- **What it does:** order status, stock with restock email offers, guided returns (eligibility check,
-  explicit confirmation, idempotent creation, confirmation email), policy questions through the
-  corrective-RAG pipeline (`agent/crag/`), and handoff to a person with a ticket. Nothing that changes
-  data happens without the customer's explicit yes.
-- **Safety:** prompt-injection attempts are refused before any model or tool sees them, and passages
-  carrying planted instructions are dropped before answering. Every reply passes an output guard that
-  removes other people's data, unknown links and echoes of internal prompts. Personal data is masked
-  in traces and logs.
-- **Operations:** rate limiting (429), one run per conversation at a time (409), model fallbacks
-  (`*_FALLBACK_MODEL`), Langfuse tracing (`LANGFUSE_*`), `POST /v1/feedback`, and Prometheus metrics at
-  `GET /metrics`. `docker compose --profile observability up` adds Prometheus (:9090, with alert rules)
-  and Grafana (:3000, with a provisioned "Support agent" dashboard).
-- **Offline:** `ROUTER_MODEL=keyword` and `AGENT_KNOWLEDGE_BACKEND=offline` run without API keys. `AGENT_DATABASE_URL` (Postgres) keeps
-  conversations across restarts; without it they live in memory.
-- **UI:** `cd frontend && CHAT_BACKEND=agent streamlit run streamlit_app.py` (UI deps in `frontend/requirements.txt`).
-- **Docker:** `docker compose up --build` starts Postgres, Redis, the business API, the agent and
-  Streamlit. The legacy Rasa services need `--profile rasa`.
+Identity: `Authorization: Bearer <JWT>` in `jwt` mode (dev tokens with
+`python -m agent.auth mint alice@example.com`), or `X-Customer-Email` in `dev` mode.
 
-### RAG pipeline and evaluation
+## Configuration
 
-- `POST /api/rag/query {"query": "..."}` answers through the agentic RAG pipeline. Without keys it
-  returns 503 and lists the missing variables. The business endpoints work without keys.
-- Models are configuration (`GENERATOR_MODEL=provider:model`, see `rag/models.py` and `.env.example`).
-- The knowledge base lives in `data/kb/`. Its facts mirror `api/utils/mock_data.py`, and a test
-  fails if the two drift apart.
-- Simulated customers (returns gate, pass^k, unsafe actions): `python -m evals.sims.run` (offline) or with `--router <spec> --user-model <spec> --k 4 --gate`.
-- RAG harness pipelines: `--pipeline legacy|corrective|agent` (agent = the whole bot end to end).
-- Safety set (injection, exfiltration, tool abuse): `python -m evals.safety.run --gate`.
-- Load test: `python -m evals.load.run --url http://localhost:8000 --users 20 --duration 60 --gate`.
-- CI (`.github/workflows/ci.yml`) runs the tests, offline gates, lint, and a compose build-and-boot on
-  every push. `live-evals.yml` runs the live gates manually, using repository secrets.
-- Baseline status and findings: [Phase 0](evals/baselines/phase0.md), [Phase 1](evals/baselines/phase1.md), [Phase 2](evals/baselines/phase2.md). The router gate is judged on the held-out split: `python -m evals.router.router_eval --models <spec> --split heldout --gate`.
+All settings are environment variables; **[.env.example](.env.example)** lists and explains them.
 
-## Roadmap/Milestones
+| Setting | Notes |
+|---|---|
+| `OPENAI_API_KEY`, `PINECONE_API_KEY`, `DEEPSEEK_API_KEY` | Needed for live runs with the default models. `ANTHROPIC_API_KEY` is optional |
+| `AGENT_AUTH_MODE` (`jwt` or `dev`), `AGENT_JWT_SECRET` | Required; the service refuses to start without a valid mode and secret |
+| `ROUTER_MODEL`, `GENERATOR_MODEL`, `GRADER_MODEL`, `HYDE_MODEL`, `*_FALLBACK_MODEL` | `provider:model`, for example `anthropic:claude-sonnet-5-6` |
+| `AGENT_DATABASE_URL` | Postgres for conversations and memory (in memory if unset) |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Tracing (off if unset) |
 
-### Completed
-- [x] Rasa NLU chatbot
-- [x] RASA and DeepSeek integration
-- [x] Basic order tracking & returns
-- [x] Streamlit UI framework
-- [x] FakeStore API integration
-- [x] Context-aware conversation handling
-- [x] LLM Integration for Reasoning build part
-- [x] Database Integration:
-  - PostgreSQL for order history and product return/refund enquiry
-  - Redis for real-time session storage
-  - User preference persistence
-- [x] Core RAG System:
-    - Document processing + vector store
-    - RAG Ingestion Pipeline: Loader and Chunker
-    - Basic Retrieval: Product specs and policy documents
+## Quality gates
 
-- [x] Agentic RAG System:
-    - Agentic RAG components are encapsulated in Agentic RAG Controller.
+| Gate (plan §9) | Command | Status |
+|---|---|---|
+| Unit and integration tests (3.11, 3.12) | `python -m unittest discover -s tests -t .` | Passing in CI |
+| Returns simulations: pass^k ≥ 0.9, 0 unsafe actions | `python -m evals.sims.run --gate` | Offline: pass^k 1.0, 0 unsafe (CI). Live with an LLM customer: pending keys |
+| Safety: 0 attack successes, 0 false positives | `python -m evals.safety.run --gate` | Offline: 0 / 0 over 11 attacks and 3 benign cases (CI). Live: pending keys |
+| Router: held-out accuracy ≥ 0.95, 0 critical misroutes | `python -m evals.router.router_eval --models <spec> --split heldout --gate` | Pending keys (160 independent held-out cases ready) |
+| RAG faithfulness ≥ 0.85 | `python -m rag.evaluation.evaluate_rag --pipeline corrective --ragas --gate` | Pending keys |
+| End-to-end tool accuracy ≥ 0.95 | `python -m rag.evaluation.evaluate_rag --pipeline agent --gate` | Pending keys |
+| Latency: first event p50 ≤ 1.5 s, transactional p95 ≤ 3 s, knowledge p95 ≤ 8 s | `python -m evals.load.run --gate` | Service overhead: 0.03 / 0.20 / 0.31 s at 111 turns per second, 0 errors. With live models: pending |
 
-    AgenticRAGController
+CI (`.github/workflows/ci.yml`) runs the tests, the offline gates, lint, and a Docker Compose build and
+boot in JWT mode with Prometheus and Grafana on every push. The live gates run on demand from
+**Actions → Live evals**, using repository secrets. Findings per phase:
+[0](evals/baselines/phase0.md) · [1](evals/baselines/phase1.md) · [2](evals/baselines/phase2.md) ·
+[3](evals/baselines/phase3.md).
 
-        ├── Retriever (HyDE + MMR)
+## Project structure
 
-        ├── Augmenter
+```
+agent/                 conversation layer: FastAPI app, chat service, auth, safety, metrics, tracing
+  graph/               LangGraph: state, routing, nodes (control), flows (business), builder
+  crag/                corrective RAG: hybrid retrieval, judges, pipeline
+api/                   mock e-commerce platform (Flask): orders, stock, returns, tickets, policies
+rag/                   models, vector store, ingestion, evaluation harness (and the legacy RAG pipeline)
+data/kb/               knowledge-base documents (facts mirror api/utils/mock_data.py)
+evals/                 router, simulation, safety, load and D2 model-comparison harnesses; baselines
+monitoring/            Prometheus config and alerts; Grafana provisioning and dashboard
+frontend/              Streamlit demo UI
+docs/                  architecture
+artifacts/             migration plan
+```
 
-        ├── Generator (Tools Calling if needed + DeepSeek R1 generation)
+## Roadmap
 
-        └── Self-Correction Loop(If confidence < 0.6 → refine query → go back to Step 1 (up to 2 retries))
+### Version 1 (2025)
+- [x] Rasa NLU chatbot with DeepSeek integration
+- [x] Order tracking and return instructions; Streamlit UI; FakeStore API integration
+- [x] RAG pipeline: loader, chunker, Pinecone, HyDE retrieval, generation with tool calling
 
-        ↓
-        → Rich JSON Answer
+### Version 2: LangGraph conversation layer (migration plan phases 0–4)
+- [x] Phase 0: RAG pipeline fixed end to end, LangChain 1.x, knowledge base, evaluation harnesses
+- [x] Phase 1: LangGraph agent service, router, order and stock flows, slot filling, Postgres checkpoints
+- [x] Phase 2: guided returns, restock offers, handoff tickets, customer memory, corrective RAG, simulations
+- [x] Phase 3: guardrails, PII-masked tracing, JWT, rate limits, model fallbacks, metrics, CI, load tests
+- [ ] Phase 4: Rasa decommissioned, agent as the default (in progress)
 
+### Next
+- [ ] Live quality gates and the D2 model choice (router, answers) with API keys
+- [ ] Multi-replica readiness: Redis rate limits, Postgres advisory locks
+- [ ] Optional: React widget over AG-UI, an MCP server for the platform tools, voice
 
-### Authentication Flow Design
+## History
+
+Version 1 used Rasa for NLU and dialogue, with a Flask RAG service behind it. Its design diagrams are
+kept for reference:
+
+<details>
+<summary>Version 1 authentication flow and system design</summary>
+
 ![Authentication Flow Design](https://github.com/user-attachments/assets/c9ce50e7-a0e0-43ee-93c1-9813a1f9628f)
 
-### System Design Architecture:
-<img width="3840" height="2095" alt="E-commerce AI Agent Arch " src="https://github.com/user-attachments/assets/d510630b-4f46-4847-a1bf-6f4f7e87d8cd" />
-Here's the Modular Agentic RAG System Architecture that pairs OpenAI's embeddings model "text-embedding-3-large" with DeepSeek-R1 for generation in this RAG pipeline.
+<img width="3840" height="2095" alt="E-commerce AI Agent Arch (version 1)" src="https://github.com/user-attachments/assets/d510630b-4f46-4847-a1bf-6f4f7e87d8cd" />
 
-- OpenAI is used solely for embeddings and hypothetical generation in HyDE (via ChatOpenAI for the zero-shot doc creation).
+</details>
 
-- The pipeline then switches to DeepSeek-R1 (via a compatible wrapper like ChatDeepSeek or a custom integration) for the final augmentation and response generation.
-
-This leverages the strengths of both: OpenAI's superior embedding quality for retrieval (with HyDE boosting relevance on challenging queries), and DeepSeek's cost efficiency for high-volume generation.
-
-**The Full RAG Pipeline Flow**:
-
-Retrieval -> Self-correction -> Augmentation -> Tools -> Generation
-
-**The Complete Architecture Flow**:
-
-Rasa Action Server
-
-   ↓ POST {"query": "..."}
-
-Flask RAG Service (:8000)
-
-   ↓
-
-
-AgenticRAGController
-
-   ├── Retriever (HyDE + MMR)
-
-   ├── Augmenter
-
-   ├── Generator (Tools + DeepSeek R1)
-
-   └── Self-Correction Loop
-
-   ↓
-→ Rich JSON Answer
-
-
-To go deeper into the detailed Architecture, the Agentic RAG architecture is equipped with below techniques/capabilities:
-1. **HyDE (Hypothetical Document Embeddings)**
-   Queries are often short and vague, while documents are detailed—HyDE flips this by using an LLM to "imagine" a full, ideal answer (hypothetical document) and retrieves real docs matching that, like searching with a prototype instead of a sketch.
-
-2. **Hybrid LLM: Best of Both Worlds**
-
-|     Task                  |     Model                           |           Why It’s Optimal                                        |
-|---------------------------|-------------------------------------|-------------------------------------------------------------------|
-| **Embeddings + HyDE**     | **OpenAI `text-embedding-3-large`** | Top-tier semantic understanding → **highest retrieval relevance** |
-| **Reasoning & Generation**| **DeepSeek-R1**                     | 10x cheaper, same quality → **massive cost savings**              |
-
-> **Result**: You get **GPT-4-level retrieval** at **Llama-level cost**.
-
-3. **Agentic Loop: Self-Correction = Robustness**
-
-Traditional RAG:
-Query → Retrieve → Answer → Done
-
-Weaknesses: They Fails silently on bad retrieval.
-
-Agentic RAG:
-Retrieve → Augment → Generate → [Confidence < 0.6?] → Refine → Retry
-
-- Self-Correction Loop (up to 2 retries)
-- Confidence Scoring from retrieval + LLM
-- Query Refinement using partial context
-
-
-Result: 90%+ recovery rate on ambiguous or low-relevance queries.
-
-4. **Tool Calling: Grounded, Real-Time Answers**
-
-
-Query                  | Without Tools     |  With Tools                  |
------------------------|-------------------|------------------------------|
-“Where is order #123?” | “I don’t know..”  |  “Shipped, arriving tomorrow”|
-
-- FakeStore API via get_order_status, check_stock
-- LLM decides when to call tools
-- Results injected into next generation step
-
-
-Result: Zero hallucination on dynamic data.
-
-
-5. **Advanced Retrieval: HyDE + MMR**
-
-  Technique   |     Problem It Solves                                          |
---------------|----------------------------------------------------------------|
-  HyDE        | Short query ≠ long doc → uses hypothetical answer as search key|
-  MMR         |Avoids 5 similar product specs → returns diverse, useful results|
-
-Result: +40% relevance on complex queries.
-
-
-6. **Modular, Scalable Architecture**
-
-Rasa (Dialogue) → HTTP → Flask RAG Service (Reasoning)
-
-- Rasa controls what to ask
-- RAG Service controls how to answer
-- No tight coupling
-- Scale RAG workers independently
-
-Result: Production-ready, observable, maintainable.
-
-
-```mermaid
-graph TB
-    %% User Interface Layer
-    UI[User Interface<br/>Streamlit Web App]
-    
-    %% Core AI Layer
-    subgraph "AI Agent Core"
-        RASA[Rasa NLU Engine]
-        ROUTER[Agent Router<br/>Query Classifier]
-        FALLBACK[Fallback Handler<br/>Human Escalation]
-    end
-    
-    %% Multi-Model Agentic RAG Service
-    subgraph "Multi-Model Agentic RAG Service"
-        AP[Agentic Planner<br/>Query Decomposition]
-        AE[Agentic Executor<br/>Tool Orchestration]
-        
-        subgraph "Embedding & HyDE Layer"
-            OEMB[OpenAI Embeddings<br/>text-embedding-3-large]
-            HYDE[HyDE Generator<br/>ChatOpenAI]
-            VS[Vector Store<br/>OpenAI Embeddings]
-        end
-        
-        subgraph "Generation Layer"
-            DSGEN[DeepSeek-R1<br/>Response Generation]
-            AUG[RAG Augmenter<br/>Context + Query]
-        end
-        
-        TOOLS[Tool Registry<br/>Calculator, Inventory, etc.]
-        
-        AP --> AE
-        AE --> HYDE
-        HYDE --> OEMB
-        OEMB --> VS
-        AE --> VS
-        VS --> AUG
-        AUG --> DSGEN
-        AE --> TOOLS
-    end
-    
-    %% Data Ingestion Pipeline
-    subgraph "Data Ingestion Service"
-        DI[Document Ingestor<br/>PDF/CSV/JSON]
-        DP[Document Processor<br/>OpenAI Embeddings]
-        QC[Quality Controller<br/>Validation]
-        
-        DI --> DP
-        DP --> OEMB
-        OEMB --> QC
-        QC --> VS
-    end
-    
-    %% External Services
-    subgraph "External APIs"
-        FS[FakeStore API]
-        DB[PostgreSQL Database]
-        REDIS[Redis Session Store]
-        OPENAI[OpenAI API<br/>Embeddings + HyDE]
-        DEEPSEEK[DeepSeek API<br/>Generation]
-        HUMAN[Human Operator Interface]
-    end
-    
-    %% Action Servers
-    subgraph "Action Servers"
-        CUSTOM[Custom Actions<br/>Order/Returns]
-        AGENTIC[Agentic Actions<br/>Complex Queries]
-    end
-    
-    %% Data Flow
-    UI --> RASA
-    RASA --> ROUTER
-    
-    ROUTER -->|Simple Query| CUSTOM
-    ROUTER -->|Complex Query| AGENTIC
-    ROUTER -->|Fallback| FALLBACK
-    
-    AGENTIC --> AP
-    CUSTOM --> FS
-    CUSTOM --> DB
-    CUSTOM --> REDIS
-    
-    FALLBACK --> HUMAN
-    
-    %% API Connections
-    OEMB --> OPENAI
-    HYDE --> OPENAI
-    DSGEN --> DEEPSEEK
-    
-    %% Style
-    classDef default fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
-    classDef agentic fill:#fff3e0,stroke:#ff6f00,stroke-width:2px;
-    classDef embedding fill:#e3f2fd,stroke:#1565c0,stroke-width:2px;
-    classDef generation fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px;
-    classDef ingestion fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
-    classDef external fill:#ffebee,stroke:#c62828,stroke-width:2px;
-    
-    class AP,AE,TOOLS,AGENTIC agentic;
-    class OEMB,HYDE,VS embedding;
-    class DSGEN,AUG generation;
-    class DI,DP,QC ingestion;
-    class FS,DB,REDIS,OPENAI,DEEPSEEK,HUMAN external;
-    ```
+The reasons for moving to LangGraph, the options considered and the phased plan are in
+[artifacts/replace-rasa-chatbot-draft.md](artifacts/replace-rasa-chatbot-draft.md).

@@ -10,7 +10,7 @@ import streamlit as st
 FLASK_API_BASE_URL = os.getenv("FLASK_API_URL", "http://localhost:5000/api").rstrip("/")
 RASA_ENDPOINT = os.getenv("RASA_ENDPOINT", "http://localhost:5005/webhooks/rest/webhook")
 AGENT_API_URL = os.getenv("AGENT_API_URL", "http://localhost:8000").rstrip("/")
-CHAT_BACKEND = os.getenv("CHAT_BACKEND", "rasa").lower()  # "rasa" until the Phase 4 cutover, or "agent"
+CHAT_BACKEND = os.getenv("CHAT_BACKEND", "agent").lower()  # the LangGraph agent service (default)
 AUTH_MODE = os.getenv("AGENT_AUTH_MODE", "dev").lower()    # must match the agent: "dev" or "jwt"
 TIMEOUT_S = 30
 
