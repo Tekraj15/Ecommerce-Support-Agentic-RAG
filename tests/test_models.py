@@ -33,7 +33,48 @@ class TestModelFactory(unittest.TestCase):
         self.assertIsNone(structured_output_method("openai:gpt-5.4-mini"))
 
     def test_package_check(self):
-        self.assertIsNone(missing_package_for("openai:gpt-5.4-mini"))
+        for spec in ("openai:gpt-5.4-mini", "anthropic:claude-haiku-5-5", "deepseek:deepseek-v4-pro"):
+            self.assertIsNone(missing_package_for(spec), spec)
+
+    def test_anthropic_spec(self):
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}, clear=True):
+            model = build_chat_model("anthropic:claude-haiku-5-5")
+        self.assertEqual(type(model).__name__, "ChatAnthropic")
+        self.assertEqual(model.model, "claude-haiku-5-5")
+
+    def test_deepseek_thinking_mode_sends_reasoning_back(self):
+        from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+        with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}, clear=True):
+            model = build_chat_model("deepseek:deepseek-v4-pro")
+        self.assertEqual(model.api_base, "https://api.deepseek.com")
+        history = [
+            HumanMessage("where is ORD-1001?"),
+            AIMessage(content="", additional_kwargs={"reasoning_content": "Call the order tool."},
+                      tool_calls=[{"name": "get_order_status", "args": {"order_id": "ORD-1001"},
+                                   "id": "c1", "type": "tool_call"}]),
+            ToolMessage(content='{"status": "Shipped"}', tool_call_id="c1"),
+            AIMessage(content="It shipped."),  # an assistant turn without reasoning stays untouched
+            HumanMessage("thanks"),
+        ]
+        assistant = [m for m in model._get_request_payload(history)["messages"] if m["role"] == "assistant"]
+        self.assertEqual(assistant[0]["reasoning_content"], "Call the order tool.")
+        self.assertNotIn("reasoning_content", assistant[1])
+
+    def test_generator_loop_keeps_reasoning_for_the_next_request(self):
+        # The generator appends the model's AIMessage as-is, so its reasoning reaches the payload.
+        from langchain_core.messages import AIMessage
+
+        from rag.generation.generator import RAGGenerator
+        from tests.fakes import ScriptedChatModel
+
+        first = AIMessage(content="", additional_kwargs={"reasoning_content": "think"},
+                          tool_calls=[{"name": "get_order_status", "args": {"order_id": "ORD-1001"},
+                                       "id": "c1", "type": "tool_call"}])
+        llm = ScriptedChatModel(responses=[first, AIMessage(content="Shipped.")])
+        RAGGenerator(llm=llm).generate([{"role": "user", "content": "where is ORD-1001?"}])
+        replayed = [m for m in llm.calls[1] if isinstance(m, AIMessage)][0]
+        self.assertEqual(replayed.additional_kwargs["reasoning_content"], "think")
 
     def test_settings_defaults_and_overrides(self):
         with mock.patch.dict(os.environ, {}, clear=True):

@@ -4,8 +4,9 @@ Model factory: chat models are configuration, not code (decision D2).
 A model spec is "provider:model", for example:
 
     openai:gpt-5.4-mini
-    anthropic:claude-haiku-5-5          (needs the langchain-anthropic package)
-    deepseek-compat:deepseek-flash      (DeepSeek through its OpenAI-compatible API)
+    anthropic:claude-haiku-5-5
+    deepseek-compat:deepseek-flash      DeepSeek via its OpenAI-compatible API, thinking mode off
+    deepseek:deepseek-v4-pro            DeepSeek via langchain-deepseek, thinking mode on
 
 Settings are read from the environment at call time, so tests and the eval
 harness can override them per run.
@@ -110,6 +111,14 @@ def build_chat_model(spec: str, **kwargs: Any) -> BaseChatModel:
     if missing:
         raise ModelConfigError(f"{spec}: environment variable {missing} is not set")
 
+    if provider == "deepseek":
+        # Native integration, thinking mode on (DeepSeek's default), reasoning passed back.
+        return _chat_deepseek_with_reasoning()(
+            model=model,
+            api_key=os.environ[PROVIDER_KEY_ENV[provider]],
+            api_base=os.getenv("DEEPSEEK_BASE_URL", DEEPSEEK_BASE_URL),
+            **kwargs,
+        )
     if provider == "deepseek-compat":
         # DeepSeek turns thinking mode on by default. With tools, thinking mode needs
         # reasoning_content sent back on every later turn (else HTTP 400), which the
@@ -126,6 +135,39 @@ def build_chat_model(spec: str, **kwargs: Any) -> BaseChatModel:
         return init_chat_model(model, model_provider=provider, **kwargs)
     except ImportError as exc:
         raise ModelConfigError(f"{spec}: provider package is not installed ({exc})") from exc
+
+
+_DEEPSEEK_REASONING_CLS = None
+
+
+def _chat_deepseek_with_reasoning():
+    """ChatDeepSeek subclass that sends reasoning_content back on earlier assistant turns.
+
+    DeepSeek's thinking mode rejects (HTTP 400) any request that carries tools unless every
+    earlier assistant turn includes its reasoning_content. langchain-deepseek 1.2.1 stores the
+    reasoning in additional_kwargs but leaves it out of the request. Built lazily so this module
+    imports without the package.
+    """
+    global _DEEPSEEK_REASONING_CLS
+    if _DEEPSEEK_REASONING_CLS is None:
+        from langchain_core.messages import AIMessage
+        from langchain_deepseek import ChatDeepSeek
+
+        class ChatDeepSeekWithReasoning(ChatDeepSeek):
+            def _get_request_payload(self, input_: Any, *, stop: list[str] | None = None, **kwargs: Any) -> dict:
+                payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+                messages = self._convert_input(input_).to_messages()
+                sent = payload.get("messages", [])
+                if len(messages) == len(sent):  # chat-completions payloads map 1:1 to the input
+                    for original, out in zip(messages, sent):
+                        reasoning = (original.additional_kwargs.get("reasoning_content")
+                                     if isinstance(original, AIMessage) else None)
+                        if reasoning is not None and out.get("role") == "assistant":
+                            out["reasoning_content"] = reasoning
+                return payload
+
+        _DEEPSEEK_REASONING_CLS = ChatDeepSeekWithReasoning
+    return _DEEPSEEK_REASONING_CLS
 
 
 def structured_output_method(spec: str) -> str | None:

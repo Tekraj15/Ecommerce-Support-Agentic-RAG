@@ -15,6 +15,8 @@ python -m evals.run_d2 --tier fast                          # router tier
 python -m evals.run_d2 --tier strong --ragas                # generation tier (live RAG eval)
 ```
 
+Provider packages for all candidates are installed (D2 option B), so each candidate now needs only its API key. That includes Claude, and DeepSeek in both modes (`deepseek-compat:` thinking off, `deepseek:` thinking on).
+
 ## Offline RAG run (plumbing check, not a quality score)
 
 `python -m rag.evaluation.evaluate_rag --offline` on `rag/evaluation/data/ecommerce_golden_v2.jsonl`

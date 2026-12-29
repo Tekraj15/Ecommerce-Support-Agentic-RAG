@@ -708,6 +708,7 @@ Under `.shipnod/policy.yaml`, each new dependency needs approval before it is ad
 **Decisions recorded on 2026-12-29.** The plan was approved with the recommended option for every open decision. In addition:
 
 - **D2:** run the Phase 0 harness on 2–3 candidates per tier, then decide. Candidates are listed in `evals/candidates.yaml` and run with `python -m evals.run_d2`.
+- **D2 provider packages (ShipNod decision, option B):** add `langchain-anthropic` and `langchain-deepseek`. `langchain-deepseek` 1.2.1 does not send `reasoning_content` back on tool turns, which DeepSeek's thinking mode requires, so `rag/models.py` wraps it to add the pass-back.
 - **D3:** Langfuse, probably self-hosted later.
 - **D7:** Docker Compose for now.
 - **Router taxonomy (refinement, Phase 0):** `out_of_scope` was added as its own route, so off-topic requests are measured separately from small talk.

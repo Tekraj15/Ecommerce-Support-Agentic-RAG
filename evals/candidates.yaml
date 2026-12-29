@@ -4,7 +4,10 @@
 # Status of the IDs below (checked 2026-12-29):
 #   deepseek-flash, deepseek-v4-pro   listed in DeepSeek's API docs (base URL https://api.deepseek.com)
 #   gpt-5.4-mini                      listed as a current OpenAI small model; gpt-5.4 not confirmed
-#   claude-haiku-5-5, claude-sonnet-5-6  current Anthropic models; need the langchain-anthropic package
+#   claude-haiku-5-5, claude-sonnet-5-6  current Anthropic models
+#
+# deepseek-compat:<id> = OpenAI-compatible endpoint, thinking mode off (fast; the current default).
+# deepseek:<id>        = langchain-deepseek, thinking mode on (slower; reasoning sent back on tool turns).
 #
 # A candidate is skipped (with the reason printed) if its API key or provider package is missing.
 
@@ -17,4 +20,4 @@ strong:    # answer generation with tools: evaluated with rag/evaluation/evaluat
   - deepseek-compat:deepseek-flash      # current default generator (baseline)
   - openai:gpt-5.4
   - anthropic:claude-sonnet-5-6
-  # - deepseek-compat:deepseek-v4-pro
+  - deepseek:deepseek-v4-pro            # thinking mode

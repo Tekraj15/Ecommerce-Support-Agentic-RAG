@@ -12,6 +12,10 @@ langchain-core>=1.9,<2.0
 langchain-openai>=1.8,<2.0
 langchain-text-splitters>=1.2,<2.0
 
+# === MODEL PROVIDERS (D2 candidates; OpenAI comes via langchain-openai) ===
+langchain-anthropic>=1.9,<2.0
+langchain-deepseek>=1.2,<2.0       # thinking mode; rag/models.py adds the reasoning pass-back it lacks
+
 # === EMBEDDINGS & VECTOR DB ===
 pinecone>=11,<12          # formerly published as pinecone-client
 openai>=1.30              # used directly by the Rasa action server; langchain-openai sets the upper bound
