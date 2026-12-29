@@ -68,6 +68,15 @@ in-memory checkpoints): 3,971 turns, 0 errors, transactional p95 0.109 s. In CI,
 boots the stack in JWT mode with the observability profile; it checks the token paths, that the
 Prometheus target is up and the rules are loaded, and that the Grafana dashboard is provisioned.
 
+## Caught by CI
+
+The compose smoke test found a bug that only appears under docker compose. Compose passes unset
+variables as empty strings (`AGENT_JWT_ISSUER=${AGENT_JWT_ISSUER:-}`), and the agent then required
+`iss` and `aud` claims equal to "", rejecting every token. Fixed in `b23dd15`: settings ignore empty
+environment values, and regression tests cover compose-style environments. CI run `52622390347`
+then passed all six jobs: tests on 3.11 and 3.12, offline gates, lint, and the compose stack in JWT
+mode with Prometheus and Grafana.
+
 ## In-process limits to revisit with several replicas
 
 Rate limits and per-conversation locks live in process memory. With more than one agent replica,
