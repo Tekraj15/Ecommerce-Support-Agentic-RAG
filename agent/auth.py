@@ -38,6 +38,7 @@ def check_secret(secret: str | None) -> str:
 def verify_token(token: str, secret: str, issuer: str | None = None, audience: str | None = None,
                  leeway_s: int = 30) -> str:
     """Return the customer's email from a valid token, or raise InvalidToken."""
+    issuer, audience = issuer or None, audience or None  # "" means not configured
     try:
         claims = jwt.decode(
             token, secret, algorithms=[ALGORITHM], issuer=issuer, audience=audience, leeway=leeway_s,

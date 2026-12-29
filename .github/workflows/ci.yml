@@ -83,7 +83,10 @@ jobs:
           python-version: "3.12"
       - run: pip install PyJWT
       - name: Generate a throwaway JWT secret for this run
-        run: echo "AGENT_JWT_SECRET=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+        run: |
+          secret=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')
+          echo "::add-mask::$secret"
+          echo "AGENT_JWT_SECRET=$secret" >> "$GITHUB_ENV"
       - run: docker compose --profile observability config --quiet
       - name: Check the Prometheus config and alert rules
         run: |

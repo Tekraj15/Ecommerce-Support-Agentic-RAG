@@ -13,7 +13,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class AgentSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="AGENT_", env_file=".env", extra="ignore")
+    # env_ignore_empty: docker compose passes unset variables as "" (FOO=${FOO:-}); treat them as unset.
+    model_config = SettingsConfigDict(env_prefix="AGENT_", env_file=".env", extra="ignore", env_ignore_empty=True)
 
     # Required, no default: "dev" trusts the X-Customer-Email header (development only); "jwt" verifies
     # a bearer token (agent/auth.py).

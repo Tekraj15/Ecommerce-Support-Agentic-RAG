@@ -91,6 +91,34 @@ class TestApiInJwtMode(unittest.TestCase):
         self.assertEqual(self.client.get("/v1/threads/tj", headers=alice).status_code, 200)
 
 
+class TestComposeStyleEnvironment(unittest.TestCase):
+    """docker compose sets unset variables to "" (AGENT_JWT_ISSUER=${AGENT_JWT_ISSUER:-})."""
+
+    def test_empty_variables_count_as_unset(self):
+        env = {"AGENT_AUTH_MODE": "jwt", "AGENT_JWT_SECRET": SECRET, "AGENT_JWT_ISSUER": "", "AGENT_JWT_AUDIENCE": "",
+               "ROUTER_FALLBACK_MODEL": ""}
+        with mock.patch.dict(os.environ, env, clear=True):
+            settings = AgentSettings(_env_file=None)
+        self.assertIsNone(settings.jwt_issuer)
+        self.assertIsNone(settings.jwt_audience)
+        self.assertIsNone(settings.router_fallback_model)
+        token = mint_token("alice@example.com", SECRET)
+        self.assertEqual(verify_token(token, SECRET, settings.jwt_issuer, settings.jwt_audience), "alice@example.com")
+        self.assertEqual(verify_token(token, SECRET, "", ""), "alice@example.com")
+
+    def test_api_accepts_tokens_with_compose_style_environment(self):
+        env = {"AGENT_AUTH_MODE": "jwt", "AGENT_JWT_SECRET": SECRET, "AGENT_JWT_ISSUER": "", "AGENT_JWT_AUDIENCE": ""}
+        with mock.patch.dict(os.environ, env, clear=True):
+            settings = AgentSettings(_env_file=None)
+        svc = make_service(ScriptedRouter({"where is ORD-1001?": decision("order_status", order_id="ORD-1001")}),
+                           store=InMemoryStore())
+        with TestClient(create_app(service=svc, settings=settings)) as c:
+            resp = c.post("/v1/chat", json={"message": "where is ORD-1001?"},
+                          headers={"Authorization": f"Bearer {mint_token('alice@example.com', SECRET)}"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("ORD-1001 has shipped", resp.json()["reply"])
+
+
 class TestMintCli(unittest.TestCase):
     def test_mint(self):
         out = io.StringIO()
