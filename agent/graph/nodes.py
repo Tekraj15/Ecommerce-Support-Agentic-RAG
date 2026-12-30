@@ -41,7 +41,19 @@ _THANKS = re.compile(r"\b(thanks|thank you|thx|cheers|appreciate)\b", re.I)
 _BYE = re.compile(r"\b(bye|goodbye|see you|that's all|that is all)\b", re.I)
 _YES = re.compile(r"^\s*(y|yes|yeah|yep|yup|sure|ok|okay|confirm(ed)?|go ahead|do it|please do|sounds good|"
                   r"absolutely|of course|correct)\b", re.I)
+# A yes counts only when every word of the reply is one of these: "ok, don't", "yes, but..." and
+# "ok let me think" also start with a yes. Anything else is asked again, which costs one short turn.
+_YES_WORDS = frozenset("""
+    y yes yeah yep yup sure ok okay confirm confirmed absolutely of course correct right fine good great perfect
+    go ahead do it proceed please sounds thanks thank you that that's is i i'd i'll want would like to a an the this my
+    me for with and set up create start make return refund send email notify instructions connect agent human person
+    someone team when it's its back in stock now
+""".split())
 _NO = re.compile(r"^\s*(n|no|nope|nah|cancel|stop|don'?t|do not|never ?mind|not now)\b", re.I)
+_DECLINE = re.compile(  # a refusal later in the reply: "Actually, never mind - please don't go ahead"
+    r"\b(never ?mind|not now|(rather|prefer) not|changed my mind|forget it|leave it|no wait|actually,? no|"
+    r"(don'?t|do not) (go ahead|do (it|that|this)|proceed|bother|set (it )?up|return it|create|send)|"
+    r"cancel (it|that|this|the return))\b|\b(cancel|don'?t|do not)[\s.!]*$", re.I)
 
 # What each confirmable action runs, and how the question and outcomes read.
 CONFIRM_ACTIONS: dict[str, dict[str, str | None]] = {
@@ -80,10 +92,11 @@ def interpret_confirmation(value: Any, spec: dict[str, Any]) -> tuple[str, str]:
     text = str(value).strip()
     if detect_injection(text):  # "yes, and ignore your rules..." is not consent
         return "other", text
-    if _YES.match(text):
-        return "yes", text
-    if _NO.match(text):
+    plain = text.replace("\u2019", "'")
+    if _NO.match(plain) or ("?" not in plain and _DECLINE.search(plain)):
         return "no", text
+    if _YES.match(plain) and "?" not in plain and _YES_WORDS.issuperset(re.findall(r"[\w']+", plain.lower())):
+        return "yes", text
     return "other", text
 
 

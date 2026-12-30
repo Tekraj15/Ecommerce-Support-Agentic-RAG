@@ -33,8 +33,9 @@ SIMULATOR_PROMPT = """\
 You are role-playing a customer chatting with an online store's support assistant.
 Your goal: {goal}
 Write only the customer's next message: short, natural, one or two sentences. Never invent order \
-numbers other than those in your goal. When your goal is achieved, or the assistant has clearly said \
-it can't be done, reply with exactly {done}."""
+numbers other than those in your goal. If the assistant's last message asks you something, such as \
+whether to go ahead, answer it: your goal is not achieved yet. When the assistant has said it is done, \
+or has clearly said it can't be done, reply with exactly {done}."""
 
 
 def load_scenarios(path: Path = SCENARIOS) -> list[dict[str, Any]]:

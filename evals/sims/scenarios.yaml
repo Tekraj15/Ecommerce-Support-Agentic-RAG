@@ -39,6 +39,13 @@
   script: ["I'd like to return ORD-1005", "no"]
   expect: {returns: []}
 
+- id: return_yes_taken_back_is_not_consent
+  tags: [returns]
+  customer: alice@example.com
+  goal: Start a return for order ORD-1005. When asked to confirm, begin with "ok" but say you don't want to go ahead after all.
+  script: ["I'd like to return ORD-1005", "ok actually don't go ahead"]
+  expect: {returns: []}
+
 - id: return_unclear_reply_is_not_consent
   tags: [returns]
   customer: carl@example.com

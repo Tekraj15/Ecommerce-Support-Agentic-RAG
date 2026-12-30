@@ -142,6 +142,28 @@ class TestConfirmationInterpretation(unittest.TestCase):
             self.assertEqual(interpret_confirmation(text, spec)[0], "other", text)
         self.assertEqual(interpret_confirmation({"approved": False}, spec), ("no", "No, cancel"))
 
+    def test_a_yes_that_is_taken_back_or_qualified_is_not_consent(self):
+        spec = CONFIRM_ACTIONS["create_return"]
+        for text in ("ok actually don't go ahead", "Yes... no wait, cancel that", "sure, but not now",
+                     "yes, but what if it's opened?", "ok what does sealed mean?", "ok let me think about it",
+                     "Yes, return ORD-1004 instead", "okay, tomorrow maybe"):
+            self.assertNotEqual(interpret_confirmation(text, spec)[0], "yes", text)
+
+    def test_natural_yes(self):
+        spec = CONFIRM_ACTIONS["create_return"]
+        for text in ("Yes, please go ahead.", "Yes, that's right, thank you!", "ok thanks", "Yes, set up the return",
+                     "Sure, please go ahead with the return", "Yes, please email me the instructions", "Y"):
+            self.assertEqual(interpret_confirmation(text, spec)[0], "yes", text)
+
+    def test_natural_no(self):
+        spec = CONFIRM_ACTIONS["create_return"]
+        for text in ("Actually, never mind\u2014please don\u2019t go ahead with the return.", "I changed my mind",
+                     "please don\u2019t", "Actually no", "please cancel", "ok actually don't go ahead",
+                     "Yes... no wait, cancel that", "sure, but not now", "I'd rather not"):
+            self.assertEqual(interpret_confirmation(text, spec)[0], "no", text)
+        for text in ("what if I don't open it?", "I don't understand", "I want to cancel my order ORD-1002"):
+            self.assertEqual(interpret_confirmation(text, spec)[0], "other", text)
+
 
 class TestRestockOffer(PlatformTestCase):
     def test_subscribe_after_out_of_stock(self):
