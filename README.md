@@ -83,7 +83,7 @@ modes are in **[docs/architecture.md](docs/architecture.md)**.
 | Data | Postgres (checkpoints, long-term store); Flask mock platform with in-memory writes |
 | Observability | Langfuse (OpenTelemetry), Prometheus, Grafana |
 | Quality | `unittest`, Ragas, router, simulation, safety and load harnesses; GitHub Actions |
-| Delivery | Docker Compose; Streamlit demo UI |
+| Delivery | Docker Compose locally; Fly.io config for a live demo ([guide](docs/deployment.md)); Streamlit demo UI |
 
 ## Quick start (Docker)
 
@@ -114,6 +114,12 @@ AGENT_AUTH_MODE=dev ROUTER_MODEL=keyword AGENT_KNOWLEDGE_BACKEND=offline \
   .venv/bin/uvicorn agent.app:app --port 8000            # agent service on :8000 (offline)
 cd frontend && pip install -r requirements.txt && streamlit run streamlit_app.py
 ```
+
+## Deployment
+
+`deploy/fly/` runs the stack on Fly.io: a public UI, a private agent and mock platform, and managed
+Postgres, for about $14 a month plus model usage. **[docs/deployment.md](docs/deployment.md)** has the steps, the costs and
+the comparison with Vercel, Render and Railway.
 
 ## API
 
@@ -168,9 +174,10 @@ api/                   mock e-commerce platform (Flask): orders, stock, returns,
 rag/                   models, vector store, ingestion, evaluation harness (and the legacy RAG pipeline)
 data/kb/               knowledge-base documents (facts mirror api/utils/mock_data.py)
 evals/                 router, simulation, safety, load and D2 model-comparison harnesses; baselines
+deploy/fly/            Fly.io app configs and deploy script
 monitoring/            Prometheus config and alerts; Grafana provisioning and dashboard
 frontend/              Streamlit demo UI
-docs/                  architecture
+docs/                  architecture, deployment
 artifacts/             migration plan
 ```
 

@@ -42,6 +42,7 @@ class AgentSettings(BaseSettings):
     kb_dir: str = "data/kb"
 
     rate_limit_per_minute: int = 30   # per customer (or client IP when anonymous); 0 disables
+    daily_turn_limit: int = 0         # all customers together, per UTC day; bounds model spend. 0 disables
     thread_lock_timeout_s: float = 10.0  # wait for a busy conversation before answering 409
 
     max_message_chars: int = 2000

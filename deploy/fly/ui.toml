@@ -1,0 +1,38 @@
+# Streamlit demo UI. The only PUBLIC app: https://<app>.fly.dev
+#
+# Keep one machine: a Streamlit session lives in the memory of the machine that opened it.
+# The machine is suspended when nobody is connected and wakes on the next visit.
+#
+# Secret (set by deploy.sh setup): AGENT_JWT_SECRET, the same value as the agent's.
+app = "ecom-support-ui"
+primary_region = "iad"
+
+[env]
+  AGENT_AUTH_MODE = "jwt"
+  AGENT_JWT_ISSUER = "ecom-support-ui"
+  AGENT_JWT_AUDIENCE = "ecom-support-agent"
+  AGENT_API_URL = "http://ecom-support-agent.internal:8000"
+  FLASK_API_URL = "http://ecom-support-platform.internal:5000/api"
+
+[http_service]
+  internal_port = 8501
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"   # each open browser tab holds one WebSocket
+    soft_limit = 40
+    hard_limit = 60
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/_stcore/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

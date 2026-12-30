@@ -1,0 +1,29 @@
+name: Deploy
+
+# Manual only. Builds and deploys all three apps to Fly.io (docs/deployment.md).
+# Needs the repository secret FLY_API_TOKEN (fly tokens create org) and a finished `deploy.sh setup`.
+on:
+  workflow_dispatch:
+    inputs:
+      app_prefix:
+        description: Prefix of the Fly.io app names
+        default: ecom-support
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  fly:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP_PREFIX: ${{ inputs.app_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
+      - run: deploy/fly/deploy.sh release

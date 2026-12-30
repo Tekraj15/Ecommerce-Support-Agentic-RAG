@@ -1,0 +1,40 @@
+# Agent service (FastAPI + LangGraph). PRIVATE: only the UI calls it, at http://<app>.internal:8000,
+# with signed tokens. Like the platform, it has no public service on purpose.
+#
+# Keep one machine: rate limits, the daily budget and conversation locks are in process
+# (docs/architecture.md, "Scaling notes").
+#
+# Secrets (set by deploy.sh setup): OPENAI_API_KEY, PINECONE_API_KEY, AGENT_JWT_SECRET, AGENT_DATABASE_URL.
+# Optional: LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL.
+app = "ecom-support-agent"
+primary_region = "iad"   # next to the Pinecone index (AWS us-east-1)
+
+# --host '' listens on IPv4 and IPv6 (Fly's private network is IPv6 only); sh keeps the empty argument.
+[processes]
+  app = """sh -c "exec uvicorn agent.app:app --host '' --port 8000" """
+
+[env]
+  AGENT_AUTH_MODE = "jwt"
+  AGENT_JWT_ISSUER = "ecom-support-ui"
+  AGENT_JWT_AUDIENCE = "ecom-support-agent"
+  AGENT_BUSINESS_API_URL = "http://ecom-support-platform.internal:5000/api"
+  AGENT_KNOWLEDGE_BACKEND = "corrective"
+  AGENT_DAILY_TURN_LIMIT = "300"        # all visitors together, per UTC day
+  AGENT_RATE_LIMIT_PER_MINUTE = "20"    # per demo customer
+  ROUTER_MODEL = "openai:gpt-5.4-mini"
+  GRADER_MODEL = "openai:gpt-5.4-mini"
+  HYDE_MODEL = "openai:gpt-5.4-mini"
+  GENERATOR_MODEL = "openai:gpt-5.4-mini"   # the code default is DeepSeek, which needs its own funded key
+
+[checks.health]
+  type = "http"
+  port = 8000
+  method = "GET"
+  path = "/health"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "60s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

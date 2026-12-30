@@ -1,0 +1,28 @@
+# Mock e-commerce platform (Flask): orders, stock, returns. PRIVATE: it trusts the X-Customer-Email
+# header, so it must never get a public address. It has no [http_service] or [[services]] on purpose:
+# without one, Fly's proxy has nothing to route to it. The agent and the UI reach it over the private
+# network at http://<app>.internal:5000.
+#
+# Keep one machine: returns and subscriptions live in memory (they reset on restart).
+app = "ecom-support-platform"
+primary_region = "iad"
+
+# --host '' listens on IPv4 and IPv6 (Fly's private network is IPv6 only); sh keeps the empty argument.
+[processes]
+  app = """sh -c "exec uvicorn api.wsgi:app --interface wsgi --host '' --port 5000" """
+
+[env]
+  MOCK_TODAY = "2025-11-10"   # the mock orders are dated around this day
+
+[checks.health]
+  type = "http"
+  port = 5000
+  method = "GET"
+  path = "/health"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

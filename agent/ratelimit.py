@@ -1,8 +1,9 @@
 """
-Per-identity rate limiting (sliding one-minute window), in process.
+Per-identity rate limiting (sliding one-minute window) and a daily cap on turns for the whole
+service (it bounds model spend on a public demo), both in process.
 
 Fine for one agent replica. With several replicas, move the counters to Redis (already in the
-compose stack) so the limit is shared.
+compose stack) so the limits are shared. A restart resets both.
 """
 from __future__ import annotations
 
@@ -34,4 +35,30 @@ class SlidingWindowLimiter:
             if len(self._hits) > 50_000:  # forget idle identities
                 for k in [k for k, v in self._hits.items() if not v or now - v[-1] >= self.window]:
                     del self._hits[k]
+            return True, 0.0
+
+
+class DailyTurnBudget:
+    """At most `limit` turns per UTC day across all customers. limit <= 0 disables it."""
+
+    DAY_S = 86_400
+
+    def __init__(self, limit: int, clock=time.time):
+        self.limit = limit
+        self.clock = clock
+        self._day, self._used = -1, 0
+        self._lock = threading.Lock()
+
+    def allow(self) -> tuple[bool, float]:
+        """(allowed, seconds until the budget resets)."""
+        if self.limit <= 0:
+            return True, 0.0
+        now = self.clock()
+        with self._lock:
+            today = int(now // self.DAY_S)
+            if today != self._day:
+                self._day, self._used = today, 0
+            if self._used >= self.limit:
+                return False, self.DAY_S - now % self.DAY_S
+            self._used += 1
             return True, 0.0

@@ -18,7 +18,7 @@ from agent.crag.pipeline import CorrectiveRAG, build_offline_corrective_rag
 from agent.graph.routing import ROUTER_SYSTEM_PROMPT
 from agent.metrics import RecordingMetrics
 from agent.observability import LangfuseTracing
-from agent.ratelimit import SlidingWindowLimiter
+from agent.ratelimit import DailyTurnBudget, SlidingWindowLimiter
 from agent.safety import OutputGuard, PIIMaskingFilter, detect_injection, mask_pii
 from agent.service import ThreadBusy
 from agent.settings import AgentSettings
@@ -250,6 +250,15 @@ class TestRateLimiter(unittest.TestCase):
         now[0] = 60.0
         self.assertTrue(limiter.allow("a")[0])
         self.assertTrue(SlidingWindowLimiter(0).allow("a")[0])  # disabled
+
+    def test_daily_budget_is_shared_and_resets_at_midnight_utc(self):
+        now = [86_400.0 * 100 + 86_000]  # 400 s before midnight
+        budget = DailyTurnBudget(2, clock=lambda: now[0])
+        self.assertEqual([budget.allow()[0] for _ in range(2)], [True, True])
+        self.assertEqual(budget.allow(), (False, 400.0))
+        now[0] += 400
+        self.assertTrue(budget.allow()[0])
+        self.assertTrue(DailyTurnBudget(0).allow()[0])  # disabled
 
 
 class TestModelFallback(unittest.TestCase):

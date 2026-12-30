@@ -98,6 +98,8 @@ def handle_api_call(endpoint, method="GET", params=None, headers=None):
                 response = requests.get(endpoint, headers=headers, timeout=TIMEOUT_S)
             else:
                 response = requests.post(endpoint, json=params, headers=headers, timeout=TIMEOUT_S)
+        if response.status_code == 429:  # rate or daily limit: show it as a reply and keep the conversation
+            return {"thread_id": st.session_state.thread_id, "reply": response.json().get("detail")}
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException as e:

@@ -44,6 +44,11 @@ def open_persistence(database_url: str | None, pool_size: int = 10) -> Persisten
     pool = ConnectionPool(
         conninfo=database_url,
         max_size=pool_size,
+        # Hosted Postgres sits behind proxies that drop long-lived connections (Fly.io: after 10 minutes),
+        # so recycle them first, and test each one before use instead of failing a customer's turn.
+        max_lifetime=540,
+        max_idle=300,
+        check=ConnectionPool.check_connection,
         # LangGraph's Postgres classes need autocommit, dict rows and no server-side prepared statements.
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
         open=True,

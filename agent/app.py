@@ -8,7 +8,8 @@ Agent service HTTP API.
     GET  /metrics                       Prometheus metrics (keep it on the internal network)
     GET  /health
 
-Chat and resume are rate limited per customer (or client IP when anonymous): 429 with Retry-After.
+Chat and resume are rate limited per customer (or client IP when anonymous), and AGENT_DAILY_TURN_LIMIT
+caps turns per day for the whole service: 429 with Retry-After.
 A second request on a conversation that is still running waits briefly, then gets 409.
 
 Responses are Server-Sent Events when the request has `Accept: text/event-stream`, otherwise
@@ -30,7 +31,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from agent.ratelimit import SlidingWindowLimiter
+from agent.ratelimit import DailyTurnBudget, SlidingWindowLimiter
 from agent.service import ChatService, NoPendingInterrupt, ThreadBusy, ThreadNotFound, build_service
 from agent.settings import AgentSettings
 
@@ -96,9 +97,13 @@ def current_customer(request: Request) -> str | None:
 def rate_limit(request: Request, customer: Annotated[str | None, Depends(current_customer)]) -> None:
     key = customer or f"ip:{request.client.host if request.client else 'unknown'}"
     allowed, retry_after = request.app.state.limiter.allow(key)
+    detail = "Too many messages; please slow down"
+    if allowed:  # only turns that will run use up the daily budget
+        allowed, retry_after = request.app.state.daily_budget.allow()
+        detail = "The assistant has reached today's message limit; please come back tomorrow"
     if not allowed:
         request.app.state.chat.metrics.rate_limited()
-        raise HTTPException(status_code=429, detail="Too many messages; please slow down",
+        raise HTTPException(status_code=429, detail=detail,
                             headers={"Retry-After": str(max(1, int(retry_after + 0.999)))})
 
 
@@ -115,6 +120,7 @@ def create_app(service: ChatService | None = None, settings: AgentSettings | Non
     async def lifespan(app: FastAPI):
         app.state.settings = settings or AgentSettings()
         app.state.limiter = SlidingWindowLimiter(app.state.settings.rate_limit_per_minute)
+        app.state.daily_budget = DailyTurnBudget(app.state.settings.daily_turn_limit)
         close = None
         if service is None:
             # Production path only (tests pass a service). No-op if logging is already configured.
