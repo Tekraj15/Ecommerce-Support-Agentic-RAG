@@ -26,16 +26,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-st.markdown("""
-<style>
-    .stButton>button {
-        border-radius: 20px;
-        padding: 8px 20px;
-        background: #2563eb;
-        color: white;
-    }
-</style>
-""", unsafe_allow_html=True)
+# Colours come from the theme in .streamlit/config.toml (native hover, focus and active states).
 
 # Session state
 st.session_state.setdefault("chat_history", [])
@@ -63,10 +54,11 @@ with st.sidebar:
         st.session_state.thread_id = None
         st.session_state.chat_history = []
         st.session_state.pending_options = []
-    if st.button("New conversation"):
+    if st.button("New conversation", type="primary", use_container_width=True):
         st.session_state.thread_id = None
         st.session_state.chat_history = []
         st.session_state.pending_options = []
+        st.toast("Started a new conversation")
 
     st.markdown("---")
     st.markdown("**Need Help?**")
@@ -168,7 +160,7 @@ elif action == "Order Tracking":
     with st.form("order_tracking_form"):
         order_id = st.text_input("Order ID:", placeholder="e.g. ORD-1001", max_chars=20)
 
-        if st.form_submit_button("Track Order", use_container_width=True):
+        if st.form_submit_button("Track Order", type="primary", use_container_width=True):
             order_id = order_id.strip().upper()
             if not re.fullmatch(r"ORD-\d+", order_id):
                 st.error("Please enter an order ID like ORD-1001")
@@ -190,7 +182,7 @@ elif action == "Product Availability":
     with st.form("stock_check_form"):
         product_name = st.text_input("Product Name:", placeholder="e.g. Laptop Pro", key="product_input")
 
-        if st.form_submit_button("Check Availability", use_container_width=True):
+        if st.form_submit_button("Check Availability", type="primary", use_container_width=True):
             if not product_name.strip():
                 st.error("Please enter a product name")
             else:

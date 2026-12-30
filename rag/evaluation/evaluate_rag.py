@@ -64,10 +64,18 @@ def _stem(name: str) -> str:
     return Path(name).stem.lower()
 
 
+_DASHES = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-"})
+
+
+def _normalize(text: str) -> str:
+    return " ".join(text.translate(_DASHES).lower().split())
+
+
 def contains_fact(answer: str, fact: str) -> bool:
-    """True if the answer contains the fact; "a|b" accepts either alternative."""
-    text = " ".join(answer.lower().split())
-    return any(alt.strip().lower() in text for alt in fact.split("|") if alt.strip())
+    """True if the answer contains the fact; "a|b" accepts either alternative. Dash variants
+    ("5–10" vs "5-10") and whitespace are normalised."""
+    text = _normalize(answer)
+    return any(_normalize(alt) in text for alt in fact.split("|") if alt.strip())
 
 
 def is_abstention(answer: str) -> bool:

@@ -4,6 +4,8 @@
 #   docker compose --profile observability up   also Prometheus (:9090) and Grafana (:3000)
 #
 # Without API keys, set ROUTER_MODEL=keyword and AGENT_KNOWLEDGE_BACKEND=offline in .env (development only).
+# Host ports bind to 127.0.0.1 only. Change them when they clash (macOS AirPlay uses 5000), e.g.
+#   AGENT_HOST_PORT=8100 BUSINESS_API_HOST_PORT=5100 docker compose up
 
 services:
   # ==============================
@@ -16,7 +18,7 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-agent}   # local development default
       - POSTGRES_DB=agent
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -34,7 +36,7 @@ services:
       dockerfile: Dockerfile
     command: ["python", "-m", "api.wsgi"]
     ports:
-      - "5000:5000"
+      - "127.0.0.1:${BUSINESS_API_HOST_PORT:-5000}:5000"
     environment:
       - FLASK_HOST=0.0.0.0
       - FLASK_PORT=5000
@@ -62,7 +64,7 @@ services:
       dockerfile: Dockerfile
     command: ["uvicorn", "agent.app:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${AGENT_HOST_PORT:-8000}:8000"
     environment:
       - AGENT_DATABASE_URL=postgresql://agent:${POSTGRES_PASSWORD:-agent}@postgres:5432/agent
       - AGENT_BUSINESS_API_URL=http://flask-api:5000/api
@@ -102,7 +104,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     command: redis-server --save 60 1 --loglevel warning
@@ -115,7 +117,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "8501:8501"
+      - "127.0.0.1:${UI_HOST_PORT:-8501}:8501"
     environment:
       - AGENT_AUTH_MODE=${AGENT_AUTH_MODE:-dev}
       - AGENT_JWT_SECRET=${AGENT_JWT_SECRET:-}   # the demo UI signs tokens server-side in jwt mode
@@ -142,7 +144,7 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
     depends_on:
       agent-api:
         condition: service_healthy
@@ -164,7 +166,7 @@ services:
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
     depends_on:
       prometheus:
         condition: service_healthy

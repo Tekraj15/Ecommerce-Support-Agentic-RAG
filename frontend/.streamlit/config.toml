@@ -1,0 +1,4 @@
+# Streamlit theme: buttons, radios and focus rings use the brand blue, with native hover and
+# active states (instead of CSS overrides, which broke the hover state).
+[theme]
+primaryColor = "#2563eb"

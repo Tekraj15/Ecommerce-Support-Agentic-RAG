@@ -86,6 +86,7 @@ class TestEvalMetrics(unittest.TestCase):
     def test_contains_fact_alternatives(self):
         self.assertTrue(contains_fact("Refunds take 5 to 10 business days.", "5-10 business days|5 to 10 business days"))
         self.assertFalse(contains_fact("Refunds take a while.", "5-10 business days"))
+        self.assertTrue(contains_fact("Refunds take 5\u201310 business days.", "5-10 business days"))  # en dash
 
     def test_abstention(self):
         self.assertTrue(is_abstention("I don't have enough information to answer that."))
