@@ -16,12 +16,19 @@ def _tokens(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]+", text.lower()) if t not in _STOPWORDS}
 
 
+def _starts_at_a_word(q: str, name: str) -> bool:
+    """Whether q appears in the name from the start of a word: "headphone" does in "Noise-Cancelling
+    Headphones", "phones" does not (a customer asking for phones doesn't want headphones)."""
+    words = re.findall(r"[a-z0-9]+", name.lower())
+    return any("".join(words[i:]).startswith(q) for i in range(len(words)))
+
+
 def resolve_product_name(query: str) -> str | None:
     """Map free text ("the galaxy", "noise canceling headphones", a whole message) to a catalogue name.
 
     Tries, in order: exact match ignoring case and punctuation; a catalogue name contained in the
-    query; the query contained in exactly one name; the unique best word overlap. Returns None
-    when nothing matches or the match is ambiguous.
+    query; the query found in exactly one name, from the start of a word; the unique best word
+    overlap. Returns None when nothing matches or the match is ambiguous.
     """
     q = _compact(query)
     if not q:
@@ -32,7 +39,7 @@ def resolve_product_name(query: str) -> str | None:
     contained = [name for c, name in by_compact.items() if c in q]
     if len(contained) == 1:
         return contained[0]
-    containing = [name for c, name in by_compact.items() if q in c]
+    containing = [name for name in PRODUCTS if _starts_at_a_word(q, name)]
     if len(containing) == 1:
         return containing[0]
     q_tokens = _tokens(query)

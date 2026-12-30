@@ -39,6 +39,12 @@ class TestProductResolution(unittest.TestCase):
         for query in ("airpods", "", "   ", "a gaming chair"):
             self.assertIsNone(resolve_product_name(query), query)
 
+    def test_phones_are_not_headphones(self):
+        for query in ("phones", "phone", "do you have any phones?"):
+            self.assertIsNone(resolve_product_name(query), query)
+        for query in ("headphone", "headphones", "cancelling headphones"):
+            self.assertEqual(resolve_product_name(query), "Noise-Cancelling Headphones", query)
+
 
 class TestBusinessAPIClient(unittest.TestCase):
     def test_orders_respect_ownership(self):
